@@ -1,3 +1,5 @@
+import type { ScoreUpdatedPayload } from './game.types'
+
 export interface GuessMessage {
   id: string
   roomCode: string
@@ -15,6 +17,8 @@ export interface GuessCorrectPayload {
   timestamp: string
   correctCount: number
   totalEligible: number
+  guesserPointsAwarded: number
+  drawerPointsAwarded: number
 }
 
 export type GuessHistoryEntry =
@@ -59,5 +63,6 @@ export type GuessSubmitResult =
   | {
       outcome: 'correct'
       entry: GuessCorrectPayload
+      scoreUpdate: ScoreUpdatedPayload
       allGuessed: boolean
     }

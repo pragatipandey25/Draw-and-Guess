@@ -12,6 +12,7 @@ export interface RoomPlayer {
   playerId: string
   username: string
   isReady: boolean
+  score: number
   joinedAt: Date
 }
 
@@ -53,6 +54,16 @@ const roomPlayerSchema = new Schema<RoomPlayer>(
       type: Boolean,
       required: true,
       default: false,
+    },
+    score: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Score must be a whole number',
+      },
     },
     joinedAt: {
       type: Date,

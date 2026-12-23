@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import mongoose from 'mongoose'
 import { getIO } from '../config/socket'
 import { maskWord, pickWordOptions } from '../data/words'
 import { RoomModel } from '../models/room.model'
@@ -9,7 +10,10 @@ import type {
   PublicGameState,
   RoundEndedPayload,
   RoundEndReason,
+  ScoreUpdatedPayload,
   TimerUpdatePayload,
+  TurnCorrectGuesserSummary,
+  TurnPlayerPointsSummary,
   TurnStartedPayload,
   WordOptionsPayload,
   WordSelectedPayload,
@@ -44,6 +48,12 @@ import {
 } from './guess.service'
 import type { SerializedRoom } from './room.service'
 import {
+  calculateDrawerPointsPerGuess,
+  calculateGuesserPoints,
+  computeWinners,
+  sortLeaderboard,
+} from './scoring.service'
+import {
   getPlayerSocketIds,
   isPlayerSocketConnected,
 } from './socketRegistry.service'
@@ -69,6 +79,11 @@ interface InternalGameState {
   wordOptions: string[]
   selectedWord: string | null
   correctGuessers: Set<string>
+  turnPointsAwarded: Map<string, number>
+  turnCorrectGuessers: TurnCorrectGuesserSummary[]
+  lastCorrectGuessers: TurnCorrectGuesserSummary[]
+  lastTurnPointsAwarded: TurnPlayerPointsSummary[]
+  pendingScoreWrites: Promise<void>
   turnEnding: boolean
   timeRemaining: number
   totalTime: number
@@ -140,7 +155,78 @@ function getCurrentDrawerId(game: InternalGameState): string | null {
 }
 
 function clonePlayers(players: readonly GamePlayerState[]): GamePlayerState[] {
-  return players.map((player) => ({ ...player }))
+  return sortLeaderboard(players)
+}
+
+function buildTurnPointsSummary(
+  game: InternalGameState,
+): TurnPlayerPointsSummary[] {
+  return sortLeaderboard(game.players).map((player) => ({
+    playerId: player.playerId,
+    username: player.username,
+    pointsAwarded: game.turnPointsAwarded.get(player.playerId) ?? 0,
+    totalScore: player.score,
+  }))
+}
+
+function enqueueScoreWrite(
+  game: InternalGameState,
+  task: () => Promise<void>,
+): void {
+  if (mongoose.connection.readyState !== 1) {
+    return
+  }
+
+  game.pendingScoreWrites = game.pendingScoreWrites
+    .then(task)
+    .catch((error) => {
+      logger.error(
+        `Failed to persist score update for room ${game.roomCode}`,
+        error,
+      )
+    })
+}
+
+function resetScoresInDatabase(game: InternalGameState): void {
+  enqueueScoreWrite(game, async () => {
+    await RoomModel.updateOne(
+      { code: game.roomCode },
+      { $set: { 'players.$[].score': 0 } },
+    )
+  })
+}
+
+function incrementScoresInDatabase(
+  game: InternalGameState,
+  guesserId: string,
+  guesserPoints: number,
+  drawerId: string,
+  drawerPoints: number,
+): void {
+  enqueueScoreWrite(game, async () => {
+    await RoomModel.updateOne(
+      { code: game.roomCode },
+      {
+        $inc: {
+          'players.$[guesser].score': guesserPoints,
+          'players.$[drawer].score': drawerPoints,
+        },
+      },
+      {
+        arrayFilters: [
+          { 'guesser.playerId': guesserId },
+          { 'drawer.playerId': drawerId },
+        ],
+      },
+    )
+  })
+}
+
+function resetTurnTracking(game: InternalGameState): void {
+  game.correctGuessers.clear()
+  game.turnPointsAwarded.clear()
+  game.turnCorrectGuessers = []
+  game.turnEnding = false
 }
 
 function getEligibleGuessers(game: InternalGameState): GamePlayerState[] {
@@ -209,6 +295,8 @@ function toPublicState(game: InternalGameState): PublicGameState {
     players: clonePlayers(game.players),
     lastRevealedWord: game.lastRevealedWord,
     lastRoundEndReason: game.lastRoundEndReason,
+    lastCorrectGuessers: game.lastCorrectGuessers.map((entry) => ({ ...entry })),
+    lastTurnPointsAwarded: game.lastTurnPointsAwarded.map((entry) => ({ ...entry })),
     winners: clonePlayers(game.winners),
     startedAt: game.startedAt,
     finishedAt: game.finishedAt,
@@ -294,8 +382,7 @@ function applySelectedWord(game: InternalGameState, word: string): void {
   clearCountdownTimer(game)
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
-  game.correctGuessers.clear()
-  game.turnEnding = false
+  resetTurnTracking(game)
   game.selectedWord = word
   game.usedWords.add(word)
   game.wordOptions = []
@@ -329,22 +416,18 @@ function applySelectedWord(game: InternalGameState, word: string): void {
   })
 }
 
-function computeWinners(players: readonly GamePlayerState[]): GamePlayerState[] {
-  if (players.length === 0) {
-    return []
-  }
-  const topScore = Math.max(...players.map((player) => player.score))
-  return clonePlayers(players.filter((player) => player.score === topScore))
-}
-
-async function persistRoomFinished(roomCode: string): Promise<void> {
+async function persistRoomFinished(game: InternalGameState): Promise<void> {
   try {
+    await game.pendingScoreWrites
+    if (mongoose.connection.readyState !== 1) {
+      return
+    }
     await RoomModel.updateOne(
-      { code: roomCode },
+      { code: game.roomCode },
       { $set: { status: 'finished' } },
     )
   } catch (error) {
-    logger.error(`Failed to mark room ${roomCode} as finished`, error)
+    logger.error(`Failed to mark room ${game.roomCode} as finished`, error)
   }
 }
 
@@ -376,7 +459,7 @@ function finishGame(game: InternalGameState): void {
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
 
-  void persistRoomFinished(game.roomCode)
+  void persistRoomFinished(game)
   logger.info(`Game ended for room ${game.roomCode}`)
 }
 
@@ -410,8 +493,9 @@ function startTurn(game: InternalGameState): void {
   clearGameTimers(game)
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
-  game.correctGuessers.clear()
-  game.turnEnding = false
+  resetTurnTracking(game)
+  game.lastCorrectGuessers = []
+  game.lastTurnPointsAwarded = []
   game.phase = 'choosing_word'
   game.selectedWord = null
   game.lastRevealedWord = null
@@ -481,6 +565,10 @@ export function endCurrentTurn(
   game.phase = 'round_ended'
   game.lastRevealedWord = revealedWord
   game.lastRoundEndReason = reason
+  game.lastCorrectGuessers = game.turnCorrectGuessers.map((entry) => ({
+    ...entry,
+  }))
+  game.lastTurnPointsAwarded = buildTurnPointsSummary(game)
   game.selectedWord = null
   game.wordOptions = []
   game.timeRemaining = isGameOver ? 0 : GAME_TIMINGS.roundTransitionSeconds
@@ -499,6 +587,10 @@ export function endCurrentTurn(
       isGameOver,
       nextTransitionSeconds: GAME_TIMINGS.roundTransitionSeconds,
       players: clonePlayers(game.players),
+      correctGuessers: game.lastCorrectGuessers.map((entry) => ({ ...entry })),
+      turnPointsAwarded: game.lastTurnPointsAwarded.map((entry) => ({
+        ...entry,
+      })),
     }
     io.to(game.roomCode).emit('round:ended', roundEndedPayload)
     io.to(game.roomCode).emit('game:state', toPublicState(game))
@@ -562,6 +654,11 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
     wordOptions: [],
     selectedWord: null,
     correctGuessers: new Set<string>(),
+    turnPointsAwarded: new Map<string, number>(),
+    turnCorrectGuessers: [],
+    lastCorrectGuessers: [],
+    lastTurnPointsAwarded: [],
+    pendingScoreWrites: Promise.resolve(),
     turnEnding: false,
     timeRemaining: GAME_TIMINGS.wordChoiceSeconds,
     totalTime: GAME_TIMINGS.wordChoiceSeconds,
@@ -579,6 +676,7 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
   clearCanvas(room.code)
   deleteChatHistory(room.code)
   clearGuessHistory(room.code)
+  resetScoresInDatabase(game)
 
   const io = getIO()
   if (io) {
@@ -732,7 +830,40 @@ export function submitGuess(
 
   // Record synchronously before any async work so concurrent guesses cannot duplicate.
   game.correctGuessers.add(playerId)
+
+  const drawer = getPlayerById(game, currentDrawerId)
+  const remainingSeconds = Math.max(0, Math.floor(game.timeRemaining))
+  const guesserPoints = calculateGuesserPoints(remainingSeconds)
+  const drawerPoints = drawer ? calculateDrawerPointsPerGuess() : 0
+
+  player.score += guesserPoints
+  game.turnPointsAwarded.set(
+    playerId,
+    (game.turnPointsAwarded.get(playerId) ?? 0) + guesserPoints,
+  )
+
+  if (drawer) {
+    drawer.score += drawerPoints
+    game.turnPointsAwarded.set(
+      drawer.playerId,
+      (game.turnPointsAwarded.get(drawer.playerId) ?? 0) + drawerPoints,
+    )
+    incrementScoresInDatabase(
+      game,
+      playerId,
+      guesserPoints,
+      drawer.playerId,
+      drawerPoints,
+    )
+  }
+
   const notice = recordCorrectGuessNotice(game.roomCode, playerId, username)
+  game.turnCorrectGuessers.push({
+    playerId,
+    username,
+    pointsAwarded: guesserPoints,
+    guessedAt: notice.timestamp,
+  })
 
   const eligible = getEligibleGuessers(game)
   const connectedEligible = eligible.filter((p) => p.connected)
@@ -743,13 +874,29 @@ export function submitGuess(
 
   const stats = getCorrectGuessStats(game)
 
+  const scoreUpdate: ScoreUpdatedPayload = {
+    roomCode: game.roomCode,
+    round: game.round,
+    guesserId: playerId,
+    guesserUsername: username,
+    guesserPointsAwarded: guesserPoints,
+    drawerId: drawer?.playerId ?? '',
+    drawerUsername: drawer?.username ?? 'Unknown',
+    drawerPointsAwarded: drawerPoints,
+    remainingSeconds,
+    players: clonePlayers(game.players),
+  }
+
   return {
     outcome: 'correct',
     entry: {
       ...notice,
       correctCount: stats.correctGuessCount,
       totalEligible: stats.totalEligibleGuessers,
+      guesserPointsAwarded: guesserPoints,
+      drawerPointsAwarded: drawerPoints,
     },
+    scoreUpdate,
     allGuessed,
   }
 }

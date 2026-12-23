@@ -45,7 +45,9 @@ type FeedItem =
       kind: 'guess_correct'
       id: string
       timestamp: string
-      data: Extract<GuessHistoryEntry, { type: 'correct' }>
+      data: Extract<GuessHistoryEntry, { type: 'correct' }> & {
+        pointsAwarded?: number
+      }
     }
 
 function formatMessageTime(isoTimestamp: string): string {
@@ -97,7 +99,9 @@ export function ChatPanel({
   disabled = false,
 }: ChatPanelProps) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
-  const [guessEntries, setGuessEntries] = useState<GuessHistoryEntry[]>([])
+  const [guessEntries, setGuessEntries] = useState<
+    Array<GuessHistoryEntry & { pointsAwarded?: number }>
+  >([])
   const [chatInput, setChatInput] = useState('')
   const [guessInput, setGuessInput] = useState('')
   const [chatError, setChatError] = useState<string | null>(null)
@@ -212,6 +216,7 @@ export function ChatPanel({
           playerId: payload.playerId,
           username: payload.username,
           timestamp: payload.timestamp,
+          pointsAwarded: payload.guesserPointsAwarded,
         },
       ])
     }
@@ -377,6 +382,7 @@ export function ChatPanel({
               playerId: result.entry.playerId,
               username: result.entry.username,
               timestamp: result.entry.timestamp,
+              pointsAwarded: result.entry.guesserPointsAwarded,
             },
           ])
         }
@@ -430,6 +436,11 @@ export function ChatPanel({
                     />
                     <span className="truncate">
                       {isOwn ? 'You' : item.data.username} guessed the word!
+                      {item.data.pointsAwarded !== undefined && (
+                        <span className="ml-1.5 font-mono text-emerald-300">
+                          +{item.data.pointsAwarded} pts
+                        </span>
+                      )}
                     </span>
                   </div>
                   <time

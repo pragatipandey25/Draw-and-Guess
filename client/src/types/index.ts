@@ -16,6 +16,7 @@ export interface RoomPlayer {
   playerId: string
   username: string
   isReady: boolean
+  score: number
   joinedAt: string
 }
 
@@ -91,6 +92,33 @@ export interface GamePlayerState {
   connected: boolean
 }
 
+export interface TurnCorrectGuesserSummary {
+  playerId: string
+  username: string
+  pointsAwarded: number
+  guessedAt: string
+}
+
+export interface TurnPlayerPointsSummary {
+  playerId: string
+  username: string
+  pointsAwarded: number
+  totalScore: number
+}
+
+export interface ScoreUpdatedPayload {
+  roomCode: string
+  round: number
+  guesserId: string
+  guesserUsername: string
+  guesserPointsAwarded: number
+  drawerId: string
+  drawerUsername: string
+  drawerPointsAwarded: number
+  remainingSeconds: number
+  players: GamePlayerState[]
+}
+
 export interface GameState {
   roomCode: string
   phase: GamePhase
@@ -112,6 +140,8 @@ export interface GameState {
   players: GamePlayerState[]
   lastRevealedWord: string | null
   lastRoundEndReason: RoundEndReason | null
+  lastCorrectGuessers: TurnCorrectGuesserSummary[]
+  lastTurnPointsAwarded: TurnPlayerPointsSummary[]
   winners: GamePlayerState[]
   startedAt: string
   finishedAt: string | null
@@ -172,6 +202,8 @@ export interface RoundEndedPayload {
   isGameOver: boolean
   nextTransitionSeconds: number
   players: GamePlayerState[]
+  correctGuessers: TurnCorrectGuesserSummary[]
+  turnPointsAwarded: TurnPlayerPointsSummary[]
 }
 
 export interface GameEndedPayload {
@@ -264,6 +296,8 @@ export interface GuessCorrectPayload {
   timestamp: string
   correctCount: number
   totalEligible: number
+  guesserPointsAwarded: number
+  drawerPointsAwarded: number
 }
 
 export type GuessHistoryEntry =
@@ -308,5 +342,6 @@ export type GuessSubmitResult =
   | {
       outcome: 'correct'
       entry: GuessCorrectPayload
+      scoreUpdate: ScoreUpdatedPayload
       allGuessed: boolean
     }

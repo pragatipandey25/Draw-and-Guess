@@ -24,6 +24,7 @@ export interface SerializedRoomPlayer {
   playerId: string
   username: string
   isReady: boolean
+  score: number
   joinedAt: string
 }
 
@@ -63,6 +64,7 @@ function serializePlayer(player: RoomPlayer): SerializedRoomPlayer {
     playerId: player.playerId,
     username: player.username,
     isReady: player.isReady,
+    score: typeof player.score === 'number' ? player.score : 0,
     joinedAt:
       player.joinedAt instanceof Date
         ? player.joinedAt.toISOString()
@@ -115,6 +117,7 @@ export async function createRoom(
     playerId: hostPlayerId,
     username,
     isReady: true,
+    score: 0,
     joinedAt: new Date(),
   }
 
@@ -170,6 +173,7 @@ export async function joinRoom(
     playerId: newPlayerId,
     username,
     isReady: false,
+    score: 0,
     joinedAt: new Date(),
   }
 

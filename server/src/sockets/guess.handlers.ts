@@ -107,6 +107,7 @@ export function registerGuessHandlers(io: Server, socket: Socket): void {
         }
 
         io.to(identity.roomCode).emit('guess:correct', result.entry)
+        io.to(identity.roomCode).emit('score:updated', result.scoreUpdate)
         emitGameStateToRoom(identity.roomCode)
 
         if (typeof ack === 'function') {
