@@ -3,15 +3,21 @@ import { Server as SocketIOServer } from 'socket.io'
 import { env } from './env'
 import { registerSocketHandlers } from '../sockets'
 
+let ioInstance: SocketIOServer | null = null
+
 export function initSocket(httpServer: HttpServer): SocketIOServer {
-  const io = new SocketIOServer(httpServer, {
+  ioInstance = new SocketIOServer(httpServer, {
     cors: {
       origin: env.clientOrigins,
       methods: ['GET', 'POST'],
     },
   })
 
-  registerSocketHandlers(io)
+  registerSocketHandlers(ioInstance)
 
-  return io
+  return ioInstance
+}
+
+export function getIO(): SocketIOServer | null {
+  return ioInstance
 }
