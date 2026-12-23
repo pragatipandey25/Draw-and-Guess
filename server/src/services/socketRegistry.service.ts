@@ -1,6 +1,7 @@
 export interface SocketIdentity {
   roomCode: string
   playerId: string
+  username: string
 }
 
 const socketToIdentity = new Map<string, SocketIdentity>()
@@ -10,6 +11,7 @@ export function registerSocketPlayer(
   socketId: string,
   roomCode: string,
   playerId: string,
+  username: string,
 ): void {
   const existing = socketToIdentity.get(socketId)
   if (
@@ -19,7 +21,7 @@ export function registerSocketPlayer(
     unregisterSocketPlayer(socketId)
   }
 
-  socketToIdentity.set(socketId, { roomCode, playerId })
+  socketToIdentity.set(socketId, { roomCode, playerId, username })
 
   let playersInRoom = roomPlayerSockets.get(roomCode)
   if (!playersInRoom) {

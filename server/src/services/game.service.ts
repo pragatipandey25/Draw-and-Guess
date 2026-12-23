@@ -18,6 +18,11 @@ import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { validateRoomCode } from '../utils/validation'
 import {
+  clearAllChatHistories,
+  clearAllChatRateLimits,
+  deleteChatHistory,
+} from './chat.service'
+import {
   clearAllCanvases,
   clearAllRateLimits,
   clearCanvas,
@@ -285,6 +290,7 @@ async function persistRoomFinished(roomCode: string): Promise<void> {
 function finishGame(game: InternalGameState): void {
   clearGameTimers(game)
   deleteCanvas(game.roomCode)
+  deleteChatHistory(game.roomCode)
   game.phase = 'game_ended'
   game.selectedWord = null
   game.wordOptions = []
@@ -495,6 +501,7 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
 
   activeGames.set(room.code, game)
   clearCanvas(room.code)
+  deleteChatHistory(room.code)
 
   const io = getIO()
   if (io) {
@@ -709,4 +716,6 @@ export function cleanupAllGames(): void {
   activeGames.clear()
   clearAllCanvases()
   clearAllRateLimits()
+  clearAllChatHistories()
+  clearAllChatRateLimits()
 }

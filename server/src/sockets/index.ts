@@ -1,5 +1,9 @@
 import type { Server, Socket } from 'socket.io'
 import { RoomModel } from '../models/room.model'
+import {
+  clearSocketChatRateLimit,
+  getChatHistory,
+} from '../services/chat.service'
 import { clearSocketRateLimit } from '../services/drawing.service'
 import {
   handlePlayerConnected,
@@ -17,6 +21,7 @@ import type { GameErrorPayload, SocketAck } from '../types/game.types'
 import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode'
+import { registerChatHandlers } from './chat.handlers'
 import { registerDrawingHandlers } from './drawing.handlers'
 
 function toErrorPayload(error: unknown): GameErrorPayload {
@@ -50,6 +55,7 @@ export function registerSocketHandlers(io: Server): void {
   io.on('connection', (socket) => {
     logger.info(`Socket connected: ${socket.id}`)
     registerDrawingHandlers(io, socket)
+    registerChatHandlers(io, socket)
 
     socket.on(
       'room:subscribe',
@@ -85,17 +91,30 @@ export function registerSocketHandlers(io: Server): void {
             const candidatePlayerId = rawPlayerId.trim()
             const room = await RoomModel.findOne(
               { code, 'players.playerId': candidatePlayerId },
-              { _id: 1 },
+              { 'players.$': 1 },
             ).lean()
 
-            if (room) {
-              verifiedPlayerId = candidatePlayerId
-              registerSocketPlayer(socket.id, code, verifiedPlayerId)
+            const matchedPlayer = room?.players?.[0]
+            if (matchedPlayer) {
+              verifiedPlayerId = matchedPlayer.playerId
+              registerSocketPlayer(
+                socket.id,
+                code,
+                verifiedPlayerId,
+                matchedPlayer.username,
+              )
               handlePlayerConnected(code, verifiedPlayerId)
             }
           }
 
           syncGameStateForSocket(code, socket.id, verifiedPlayerId)
+
+          if (verifiedPlayerId) {
+            io.to(socket.id).emit('chat:history', {
+              roomCode: code,
+              messages: getChatHistory(code),
+            })
+          }
 
           if (typeof ack === 'function') {
             ack({
@@ -228,6 +247,7 @@ export function registerSocketHandlers(io: Server): void {
 
     socket.on('disconnect', (reason) => {
       clearSocketRateLimit(socket.id)
+      clearSocketChatRateLimit(socket.id)
       const identity = unregisterSocketPlayer(socket.id)
       if (identity) {
         handlePlayerDisconnected(identity.roomCode, identity.playerId)

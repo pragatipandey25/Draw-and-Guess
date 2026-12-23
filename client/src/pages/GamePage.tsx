@@ -9,6 +9,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { Alert } from '../components/Alert.tsx'
+import { ChatPanel } from '../components/ChatPanel.tsx'
 import { DrawingCanvas } from '../components/DrawingCanvas.tsx'
 import { GameScoreboard } from '../components/GameScoreboard.tsx'
 import { WordChoicePanel } from '../components/WordChoicePanel.tsx'
@@ -337,7 +338,7 @@ export function GamePage() {
 
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-6xl space-y-5">
+      <div className="mx-auto w-full max-w-7xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
@@ -426,8 +427,8 @@ export function GamePage() {
               />
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-4">
-              <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl lg:col-span-1">
+            <div className="grid gap-5 lg:grid-cols-12">
+              <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl lg:col-span-3 xl:col-span-2">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
                     Scoreboard
@@ -443,7 +444,7 @@ export function GamePage() {
                 />
               </aside>
 
-              <section className="flex min-h-[420px] flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl lg:col-span-3">
+              <section className="flex min-h-[460px] flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl lg:col-span-6 xl:col-span-7">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
@@ -575,6 +576,14 @@ export function GamePage() {
                   )}
                 </div>
               </section>
+
+              <div className="lg:col-span-3">
+                <ChatPanel
+                  roomCode={roomCode}
+                  currentPlayerId={currentPlayerId}
+                  disabled={game.phase === 'game_ended'}
+                />
+              </div>
             </div>
           </>
         )}
