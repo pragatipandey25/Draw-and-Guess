@@ -9,7 +9,7 @@ import {
 } from '../models/room.model'
 import { AppError } from '../utils/appError'
 import { generateRoomCode } from '../utils/roomCode'
-import { initializeGameForRoom } from './game.service'
+import { awaitGamePersistence, initializeGameForRoom } from './game.service'
 import {
   escapeRegex,
   validatePlayerId,
@@ -93,7 +93,7 @@ function serializeRoom(room: RoomDocument): SerializedRoom {
 function emitRoomUpdated(room: SerializedRoom): void {
   const io = getIO()
   if (io) {
-    io.to(room.code).emit('room:updated', room)
+    io.to(room.code).to(`lobby:${room.code}`).emit('room:updated', room)
   }
 }
 
@@ -256,6 +256,7 @@ export async function joinRoom(
 
 export async function getRoomByCode(rawCode: unknown): Promise<SerializedRoom> {
   const code = validateRoomCode(rawCode)
+  await awaitGamePersistence(code)
   const room = await RoomModel.findOne({ code })
 
   if (!room) {

@@ -30,6 +30,7 @@ interface ChatPanelProps {
   hasGuessedCorrectly: boolean
   correctCount: number
   totalEligible: number
+  isSubscribed: boolean
   disabled?: boolean
 }
 
@@ -96,6 +97,7 @@ export function ChatPanel({
   hasGuessedCorrectly,
   correctCount,
   totalEligible,
+  isSubscribed,
   disabled = false,
 }: ChatPanelProps) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
@@ -257,11 +259,6 @@ export function ChatPanel({
     socket.on('guess:history', handleGuessHistory)
     socket.on('guess:error', handleGuessError)
 
-    if (socket.connected && currentPlayerId) {
-      socket.emit('chat:sync', { roomCode })
-      socket.emit('guess:sync', { roomCode })
-    }
-
     return () => {
       socket.off('connect', handleConnect)
       socket.off('chat:message', appendChatMessage)
@@ -273,6 +270,17 @@ export function ChatPanel({
       socket.off('guess:error', handleGuessError)
     }
   }, [roomCode, currentPlayerId])
+
+  useEffect(() => {
+    if (!roomCode || !isSubscribed) {
+      return
+    }
+    const socket = getSocket()
+    if (socket.connected) {
+      socket.emit('chat:sync', { roomCode })
+      socket.emit('guess:sync', { roomCode })
+    }
+  }, [roomCode, isSubscribed])
 
   const canSendChat = Boolean(currentPlayerId) && !disabled
   const guessStatusMessage = getGuessStatusMessage(

@@ -35,6 +35,7 @@ interface DrawingCanvasProps {
   canDraw: boolean
   drawerUsername: string | null
   turnKey: string
+  isSubscribed: boolean
 }
 
 const MIN_EMIT_INTERVAL_MS = 10
@@ -77,6 +78,7 @@ export function DrawingCanvas({
   canDraw,
   drawerUsername,
   turnKey,
+  isSubscribed,
 }: DrawingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const strokesRef = useRef<DrawStroke[]>([])
@@ -160,10 +162,6 @@ export function DrawingCanvas({
 
     const socket = getSocket()
 
-    const requestSync = () => {
-      socket.emit('draw:sync', { roomCode })
-    }
-
     const handleRemoteStroke = (payload: DrawStrokePayload) => {
       if (payload.roomCode !== roomCode) {
         return
@@ -180,6 +178,7 @@ export function DrawingCanvas({
         return
       }
       clearLocalCanvas()
+      setDrawError(null)
     }
 
     const handleRemoteState = (payload: DrawStatePayload) => {
@@ -194,24 +193,28 @@ export function DrawingCanvas({
       setDrawError(payload.message)
     }
 
-    socket.on('connect', requestSync)
     socket.on('draw:stroke', handleRemoteStroke)
     socket.on('draw:cleared', handleRemoteCleared)
     socket.on('draw:state', handleRemoteState)
     socket.on('draw:error', handleDrawError)
 
-    if (socket.connected) {
-      requestSync()
-    }
-
     return () => {
-      socket.off('connect', requestSync)
       socket.off('draw:stroke', handleRemoteStroke)
       socket.off('draw:cleared', handleRemoteCleared)
       socket.off('draw:state', handleRemoteState)
       socket.off('draw:error', handleDrawError)
     }
   }, [roomCode, getContext, clearLocalCanvas, redrawAll])
+
+  useEffect(() => {
+    if (!roomCode || !isSubscribed) {
+      return
+    }
+    const socket = getSocket()
+    if (socket.connected) {
+      socket.emit('draw:sync', { roomCode })
+    }
+  }, [roomCode, isSubscribed])
 
   const getNormalizedPoint = (
     event: ReactPointerEvent<HTMLCanvasElement>,

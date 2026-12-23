@@ -61,8 +61,10 @@ export function GamePage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isSelectingWord, setIsSelectingWord] = useState(false)
+  const [isSubscribed, setIsSubscribed] = useState(false)
 
   const pendingWordRef = useRef<string | null>(null)
+  const gameEndedRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -77,11 +79,70 @@ export function GamePage() {
       }
 
       try {
-        await getRoomByCode(roomCode)
+        const room = await getRoomByCode(roomCode)
         const state = await getGameState(roomCode)
         if (!cancelled) {
-          setGame(state)
-          setLoadError(state ? null : 'This room has not started a game yet.')
+          if (state) {
+            setGame(state)
+            setLoadError(null)
+          } else if (room.status === 'finished') {
+            const persistedPlayers = [...room.players]
+              .sort((a, b) => {
+                if (b.score !== a.score) return b.score - a.score
+                const nameDiff = a.username.localeCompare(b.username)
+                if (nameDiff !== 0) return nameDiff
+                return a.playerId.localeCompare(b.playerId)
+              })
+              .map((player) => ({
+                playerId: player.playerId,
+                username: player.username,
+                score: player.score,
+                isHost: player.playerId === room.hostPlayerId,
+                connected: false,
+              }))
+            const topScore = persistedPlayers[0]?.score ?? 0
+            const winners = persistedPlayers.filter(
+              (player) => player.score === topScore,
+            )
+            setGame({
+              roomCode: room.code,
+              phase: 'game_ended',
+              round: room.settings.rounds,
+              totalRounds: room.settings.rounds,
+              turnNumber: persistedPlayers.length,
+              totalTurnsInRound: persistedPlayers.length,
+              currentDrawerId: null,
+              currentDrawerUsername: null,
+              wordLength: null,
+              wordHint: null,
+              correctGuesserIds: [],
+              correctGuessCount: 0,
+              totalEligibleGuessers: 0,
+              timeRemaining: 0,
+              totalTime: 0,
+              drawTime: room.settings.drawTime,
+              wordCount: room.settings.wordCount,
+              players: persistedPlayers,
+              lastRevealedWord: null,
+              lastRoundEndReason: null,
+              lastCorrectGuessers: [],
+              lastTurnPointsAwarded: [],
+              winners,
+              startedAt: room.createdAt,
+              finishedAt: room.updatedAt,
+            })
+            setGameSummary({
+              roomCode: room.code,
+              totalRounds: room.settings.rounds,
+              players: persistedPlayers,
+              winners,
+              finishedAt: room.updatedAt,
+            })
+            setLoadError(null)
+          } else {
+            setGame(null)
+            setLoadError('This room has not started a game yet.')
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -111,14 +172,28 @@ export function GamePage() {
     const socket = getSocket()
 
     const subscribe = () => {
-      socket.emit('room:subscribe', {
-        code: roomCode,
-        ...(currentPlayerId ? { playerId: currentPlayerId } : {}),
-      })
+      setIsSubscribed(false)
+      socket.emit(
+        'room:subscribe',
+        {
+          code: roomCode,
+          ...(currentPlayerId ? { playerId: currentPlayerId } : {}),
+        },
+        (ack?: SocketAck<{ roomCode: string; bound: boolean }>) => {
+          if (ack?.ok && ack.data?.bound) {
+            setIsSubscribed(true)
+          }
+        },
+      )
+    }
+
+    const handleDisconnect = () => {
+      setIsSubscribed(false)
     }
 
     const handleGameStarted = (state: GameState) => {
       if (state.roomCode !== roomCode) return
+      gameEndedRef.current = false
       setGame(state)
       setLoadError(null)
       setGameSummary(null)
@@ -127,9 +202,14 @@ export function GamePage() {
 
     const handleGameState = (state: GameState) => {
       if (state.roomCode !== roomCode) return
-      setGame(state)
       setLoadError(null)
       if (state.phase === 'game_ended') {
+        gameEndedRef.current = true
+        setWordOptions([])
+        setDrawerWord(null)
+        pendingWordRef.current = null
+        setIsSelectingWord(false)
+        setGame(state)
         setGameSummary((prev) =>
           prev ?? {
             roomCode: state.roomCode,
@@ -139,91 +219,100 @@ export function GamePage() {
             finishedAt: state.finishedAt ?? new Date().toISOString(),
           },
         )
+        return
       }
+      if (gameEndedRef.current) {
+        return
+      }
+      setGame(state)
       if (state.phase !== 'choosing_word') {
         setWordOptions([])
       }
     }
 
     const handleTurnStarted = (payload: TurnStartedPayload) => {
-      if (payload.roomCode !== roomCode) return
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
       setRoundSummary(null)
       setDrawerWord(null)
       pendingWordRef.current = null
       setActionError(null)
       setIsSelectingWord(false)
       setWordOptions([])
-      setGame((prev) =>
-        prev
-          ? {
-              ...prev,
-              phase: payload.phase,
-              round: payload.round,
-              totalRounds: payload.totalRounds,
-              turnNumber: payload.turnNumber,
-              totalTurnsInRound: payload.totalTurnsInRound,
-              currentDrawerId: payload.drawerId,
-              currentDrawerUsername: payload.drawerUsername,
-              wordLength: null,
-              wordHint: null,
-              correctGuesserIds: [],
-              correctGuessCount: 0,
-              timeRemaining: payload.timeRemaining,
-              totalTime: payload.totalTime,
-              players: payload.players,
-            }
-          : prev,
-      )
+      setGame((prev) => {
+        if (!prev || prev.phase === 'game_ended') {
+          return prev
+        }
+        return {
+          ...prev,
+          phase: payload.phase,
+          round: payload.round,
+          totalRounds: payload.totalRounds,
+          turnNumber: payload.turnNumber,
+          totalTurnsInRound: payload.totalTurnsInRound,
+          currentDrawerId: payload.drawerId,
+          currentDrawerUsername: payload.drawerUsername,
+          wordLength: null,
+          wordHint: null,
+          correctGuesserIds: [],
+          correctGuessCount: 0,
+          timeRemaining: payload.timeRemaining,
+          totalTime: payload.totalTime,
+          players: payload.players,
+        }
+      })
     }
 
     const handleWordOptions = (payload: WordOptionsPayload) => {
-      if (payload.roomCode !== roomCode) return
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
       setWordOptions(payload.options)
-      setGame((prev) =>
-        prev
-          ? {
-              ...prev,
-              phase: 'choosing_word',
-              timeRemaining: payload.timeRemaining,
-              totalTime: payload.totalTime,
-            }
-          : prev,
-      )
+      setGame((prev) => {
+        if (!prev || prev.phase === 'game_ended') {
+          return prev
+        }
+        return {
+          ...prev,
+          phase: 'choosing_word',
+          timeRemaining: payload.timeRemaining,
+          totalTime: payload.totalTime,
+        }
+      })
     }
 
     const handleWordSelected = (payload: WordSelectedPayload) => {
-      if (payload.roomCode !== roomCode) return
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
       setWordOptions([])
       setIsSelectingWord(false)
       if (pendingWordRef.current && payload.drawerId === currentPlayerId) {
         setDrawerWord(pendingWordRef.current)
       }
-      setGame((prev) =>
-        prev
-          ? {
-              ...prev,
-              phase: 'drawing',
-              wordLength: payload.wordLength,
-              wordHint: payload.wordHint,
-              timeRemaining: payload.timeRemaining,
-              totalTime: payload.totalTime,
-            }
-          : prev,
-      )
+      setGame((prev) => {
+        if (!prev || prev.phase === 'game_ended') {
+          return prev
+        }
+        return {
+          ...prev,
+          phase: 'drawing',
+          wordLength: payload.wordLength,
+          wordHint: payload.wordHint,
+          timeRemaining: payload.timeRemaining,
+          totalTime: payload.totalTime,
+        }
+      })
     }
 
     const handleTimerUpdate = (payload: TimerUpdatePayload) => {
-      if (payload.roomCode !== roomCode) return
-      setGame((prev) =>
-        prev
-          ? {
-              ...prev,
-              phase: payload.phase,
-              timeRemaining: payload.timeRemaining,
-              totalTime: payload.totalTime,
-            }
-          : prev,
-      )
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
+      setGame((prev) => {
+        if (!prev || prev.phase === 'game_ended') {
+          return prev
+        }
+        return {
+          ...prev,
+          phase: payload.phase,
+          timeRemaining: payload.timeRemaining,
+          totalTime: payload.totalTime,
+        }
+      })
     }
 
     const handleScoreUpdated = (payload: ScoreUpdatedPayload) => {
@@ -239,30 +328,34 @@ export function GamePage() {
     }
 
     const handleRoundEnded = (payload: RoundEndedPayload) => {
-      if (payload.roomCode !== roomCode) return
-      setRoundSummary(payload)
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
       setWordOptions([])
       setDrawerWord(null)
       pendingWordRef.current = null
       setIsSelectingWord(false)
-      setGame((prev) =>
-        prev
-          ? {
-              ...prev,
-              phase: 'round_ended',
-              players: payload.players,
-              lastRevealedWord: payload.word,
-              lastRoundEndReason: payload.reason,
-              lastCorrectGuessers: payload.correctGuessers,
-              lastTurnPointsAwarded: payload.turnPointsAwarded,
-            }
-          : prev,
+      setGame((prev) => {
+        if (!prev || prev.phase === 'game_ended') {
+          return prev
+        }
+        return {
+          ...prev,
+          phase: 'round_ended',
+          players: payload.players,
+          lastRevealedWord: payload.word,
+          lastRoundEndReason: payload.reason,
+          lastCorrectGuessers: payload.correctGuessers,
+          lastTurnPointsAwarded: payload.turnPointsAwarded,
+        }
+      })
+      setRoundSummary((prev) =>
+        prev?.isGameOver && !payload.isGameOver ? prev : payload,
       )
     }
 
     const handleGameEnded = (payload: GameEndedPayload) => {
       if (payload.roomCode !== roomCode) return
-      setGameSummary(payload)
+      gameEndedRef.current = true
+      setGameSummary((prev) => prev ?? payload)
       setWordOptions([])
       setDrawerWord(null)
       pendingWordRef.current = null
@@ -272,6 +365,8 @@ export function GamePage() {
           ? {
               ...prev,
               phase: 'game_ended',
+              currentDrawerId: null,
+              currentDrawerUsername: null,
               players: payload.players,
               winners: payload.winners,
               finishedAt: payload.finishedAt,
@@ -288,6 +383,7 @@ export function GamePage() {
     }
 
     socket.on('connect', subscribe)
+    socket.on('disconnect', handleDisconnect)
     socket.on('game:started', handleGameStarted)
     socket.on('game:state', handleGameState)
     socket.on('turn:started', handleTurnStarted)
@@ -307,6 +403,7 @@ export function GamePage() {
 
     return () => {
       socket.off('connect', subscribe)
+      socket.off('disconnect', handleDisconnect)
       socket.off('game:started', handleGameStarted)
       socket.off('game:state', handleGameState)
       socket.off('turn:started', handleTurnStarted)
@@ -472,7 +569,9 @@ export function GamePage() {
                         : game.phase === 'drawing'
                           ? 'Active Turn'
                           : game.phase === 'round_ended'
-                            ? 'Round Complete'
+                            ? roundSummary?.isGameOver
+                              ? 'Final Turn Complete'
+                              : `Turn ${game.turnNumber}/${game.totalTurnsInRound} Complete`
                             : 'Game Over'}
                     </p>
                     {game.phase === 'drawing' && (
@@ -535,6 +634,7 @@ export function GamePage() {
                       canDraw={isDrawer && game.phase === 'drawing'}
                       drawerUsername={game.currentDrawerUsername}
                       turnKey={`${game.round}-${game.turnNumber}-${game.currentDrawerId ?? ''}`}
+                      isSubscribed={isSubscribed}
                     />
                   )}
 
@@ -697,6 +797,7 @@ export function GamePage() {
                   )}
                   correctCount={game.correctGuessCount ?? 0}
                   totalEligible={game.totalEligibleGuessers ?? 0}
+                  isSubscribed={isSubscribed}
                   disabled={game.phase === 'game_ended'}
                 />
               </div>

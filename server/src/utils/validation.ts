@@ -7,7 +7,7 @@ export const USERNAME_REGEX = /^[a-zA-Z0-9 _-]+$/
 
 export const ROOM_LIMITS = {
   maxPlayers: { min: 2, max: 20, default: 8 },
-  rounds: { min: 2, max: 10, default: 3 },
+  rounds: { min: 1, max: 10, default: 3 },
   drawTime: { min: 15, max: 240, default: 80 },
   wordCount: { min: 1, max: 5, default: 3 },
 } as const

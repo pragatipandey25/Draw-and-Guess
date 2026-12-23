@@ -361,7 +361,9 @@ export function LobbyPage() {
                   >
                     {room.status === 'started'
                       ? 'Game Started'
-                      : 'Waiting for Players'}
+                      : room.status === 'finished'
+                        ? 'Game Finished'
+                        : 'Waiting for Players'}
                   </span>
                   {isHost && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30">
@@ -385,8 +387,20 @@ export function LobbyPage() {
             {room.status === 'started' && (
               <Alert
                 variant="success"
-                message="The host has started the game. Drawing, word guessing, scoring, and timers will be enabled in the next milestone."
+                message="The host has started the game. Redirecting to the game room..."
               />
+            )}
+
+            {room.status === 'finished' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
+                <span>This game has already finished.</span>
+                <Link
+                  to={`/room/${room.code}/game`}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                >
+                  View Final Leaderboard
+                </Link>
+              </div>
             )}
 
             <div className="grid gap-6 lg:grid-cols-3">

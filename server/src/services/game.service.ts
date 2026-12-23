@@ -84,7 +84,11 @@ interface InternalGameState {
   lastCorrectGuessers: TurnCorrectGuesserSummary[]
   lastTurnPointsAwarded: TurnPlayerPointsSummary[]
   pendingScoreWrites: Promise<void>
+  finishedPersistPromise: Promise<void> | null
   turnEnding: boolean
+  isFinished: boolean
+  turnToken: number
+  completedTurns: number
   timeRemaining: number
   totalTime: number
   lastRevealedWord: string | null
@@ -356,8 +360,18 @@ function startCountdown(
   clearCountdownTimer(game)
   game.timeRemaining = durationSeconds
   game.totalTime = durationSeconds
+  const token = game.turnToken
 
   game.countdownTimer = setInterval(() => {
+    if (
+      game.isFinished ||
+      game.phase === 'game_ended' ||
+      game.turnToken !== token
+    ) {
+      clearCountdownTimer(game)
+      return
+    }
+
     game.timeRemaining = Math.max(0, game.timeRemaining - 1)
 
     const io = getIO()
@@ -373,12 +387,21 @@ function startCountdown(
 
     if (game.timeRemaining <= 0) {
       clearCountdownTimer(game)
-      onExpire()
+      if (!game.isFinished && game.turnToken === token) {
+        onExpire()
+      }
     }
   }, 1000)
 }
 
 function applySelectedWord(game: InternalGameState, word: string): void {
+  if (
+    game.isFinished ||
+    game.phase !== 'choosing_word'
+  ) {
+    return
+  }
+  game.turnToken += 1
   clearCountdownTimer(game)
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
@@ -432,6 +455,12 @@ async function persistRoomFinished(game: InternalGameState): Promise<void> {
 }
 
 function finishGame(game: InternalGameState): void {
+  if (game.isFinished || game.phase === 'game_ended') {
+    return
+  }
+
+  game.isFinished = true
+  game.turnToken += 1
   clearGameTimers(game)
   deleteCanvas(game.roomCode)
   deleteChatHistory(game.roomCode)
@@ -459,20 +488,42 @@ function finishGame(game: InternalGameState): void {
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
 
-  void persistRoomFinished(game)
+  game.finishedPersistPromise = persistRoomFinished(game)
   logger.info(`Game ended for room ${game.roomCode}`)
 }
 
+export async function awaitGamePersistence(rawRoomCode: string): Promise<void> {
+  const game = activeGames.get(rawRoomCode.toUpperCase())
+  if (game?.finishedPersistPromise) {
+    await game.finishedPersistPromise
+  }
+}
+
 function hasMoreTurns(game: InternalGameState): boolean {
+  if (game.isFinished || game.round > game.totalRounds) {
+    return false
+  }
+  const totalScheduledTurns = game.totalRounds * game.turnOrder.length
+  if (game.completedTurns >= totalScheduledTurns) {
+    return false
+  }
   const isLastTurnInRound = game.turnIndex >= game.turnOrder.length - 1
   const isLastRound = game.round >= game.totalRounds
   return !(isLastTurnInRound && isLastRound)
 }
 
-function advanceTurnOrder(game: InternalGameState): void {
+function advanceTurnOrder(game: InternalGameState): boolean {
+  if (game.isFinished || game.phase === 'game_ended') {
+    return false
+  }
+
   if (game.turnIndex < game.turnOrder.length - 1) {
     game.turnIndex += 1
-    return
+    return true
+  }
+
+  if (game.round >= game.totalRounds) {
+    return false
   }
 
   const previousDrawerId = game.turnOrder[game.turnIndex]
@@ -487,9 +538,21 @@ function advanceTurnOrder(game: InternalGameState): void {
     nextOrder[swapIndex] = temp
   }
   game.turnOrder = nextOrder
+  return true
 }
 
 function startTurn(game: InternalGameState): void {
+  if (
+    game.isFinished ||
+    game.phase === 'game_ended' ||
+    game.round > game.totalRounds ||
+    game.completedTurns >= game.totalRounds * game.turnOrder.length
+  ) {
+    finishGame(game)
+    return
+  }
+
+  game.turnToken += 1
   clearGameTimers(game)
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
@@ -547,6 +610,7 @@ export function endCurrentTurn(
   const game = activeGames.get(rawRoomCode.toUpperCase())
   if (
     !game ||
+    game.isFinished ||
     game.turnEnding ||
     game.phase === 'round_ended' ||
     game.phase === 'game_ended'
@@ -555,6 +619,8 @@ export function endCurrentTurn(
   }
 
   game.turnEnding = true
+  game.turnToken += 1
+  game.completedTurns += 1
   clearGameTimers(game)
 
   const revealedWord = game.selectedWord ?? game.wordOptions[0] ?? ''
@@ -585,7 +651,9 @@ export function endCurrentTurn(
       word: revealedWord,
       reason,
       isGameOver,
-      nextTransitionSeconds: GAME_TIMINGS.roundTransitionSeconds,
+      nextTransitionSeconds: isGameOver
+        ? 0
+        : GAME_TIMINGS.roundTransitionSeconds,
       players: clonePlayers(game.players),
       correctGuessers: game.lastCorrectGuessers.map((entry) => ({ ...entry })),
       turnPointsAwarded: game.lastTurnPointsAwarded.map((entry) => ({
@@ -601,11 +669,19 @@ export function endCurrentTurn(
     return
   }
 
+  const transitionToken = game.turnToken
   game.transitionTimer = setTimeout(() => {
-    if (game.phase !== 'round_ended') {
+    if (
+      game.isFinished ||
+      game.phase !== 'round_ended' ||
+      game.turnToken !== transitionToken
+    ) {
       return
     }
-    advanceTurnOrder(game)
+    if (!advanceTurnOrder(game)) {
+      finishGame(game)
+      return
+    }
     startTurn(game)
   }, GAME_TIMINGS.roundTransitionSeconds * 1000)
 }
@@ -659,7 +735,11 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
     lastCorrectGuessers: [],
     lastTurnPointsAwarded: [],
     pendingScoreWrites: Promise.resolve(),
+    finishedPersistPromise: null,
     turnEnding: false,
+    isFinished: false,
+    turnToken: 0,
+    completedTurns: 0,
     timeRemaining: GAME_TIMINGS.wordChoiceSeconds,
     totalTime: GAME_TIMINGS.wordChoiceSeconds,
     lastRevealedWord: null,
@@ -966,7 +1046,7 @@ export function handlePlayerConnected(
   playerId: string,
 ): void {
   const game = activeGames.get(roomCode.toUpperCase())
-  if (!game) {
+  if (!game || game.isFinished || game.phase === 'game_ended') {
     return
   }
 
@@ -995,7 +1075,7 @@ export function handlePlayerDisconnected(
   playerId: string,
 ): void {
   const game = activeGames.get(roomCode.toUpperCase())
-  if (!game || game.phase === 'game_ended') {
+  if (!game || game.isFinished || game.phase === 'game_ended') {
     return
   }
 
@@ -1021,13 +1101,17 @@ export function handlePlayerDisconnected(
   )
 
   if (
+    !game.isFinished &&
     getCurrentDrawerId(game) === playerId &&
     hasConnectedOther &&
     (game.phase === 'choosing_word' || game.phase === 'drawing')
   ) {
     clearDisconnectGraceTimer(game)
+    const graceToken = game.turnToken
     game.disconnectGraceTimer = setTimeout(() => {
       if (
+        !game.isFinished &&
+        game.turnToken === graceToken &&
         getCurrentDrawerId(game) === playerId &&
         !isPlayerSocketConnected(game.roomCode, playerId) &&
         (game.phase === 'choosing_word' || game.phase === 'drawing')

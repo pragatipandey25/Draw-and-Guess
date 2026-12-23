@@ -87,8 +87,6 @@ export function registerSocketHandlers(io: Server): void {
             )
           }
 
-          await socket.join(code)
-
           let verifiedPlayerId: string | undefined
           if (typeof rawPlayerId === 'string' && rawPlayerId.trim().length > 0) {
             const candidatePlayerId = rawPlayerId.trim()
@@ -98,25 +96,31 @@ export function registerSocketHandlers(io: Server): void {
             ).lean()
 
             const matchedPlayer = room?.players?.[0]
-            if (matchedPlayer) {
-              verifiedPlayerId = matchedPlayer.playerId
-              registerSocketPlayer(
-                socket.id,
-                code,
-                verifiedPlayerId,
-                matchedPlayer.username,
+            if (!matchedPlayer) {
+              throw new AppError(
+                403,
+                'You are not a verified member of this room',
+                'NOT_IN_ROOM',
               )
-              handlePlayerConnected(code, verifiedPlayerId)
             }
-          }
 
-          syncGameStateForSocket(code, socket.id, verifiedPlayerId)
-
-          if (verifiedPlayerId) {
+            verifiedPlayerId = matchedPlayer.playerId
+            await socket.join(code)
+            registerSocketPlayer(
+              socket.id,
+              code,
+              verifiedPlayerId,
+              matchedPlayer.username,
+            )
+            handlePlayerConnected(code, verifiedPlayerId)
+            syncGameStateForSocket(code, socket.id, verifiedPlayerId)
             io.to(socket.id).emit('chat:history', {
               roomCode: code,
               messages: getChatHistory(code),
             })
+          } else {
+            // Unauthenticated preview (e.g. unjoined lobby link): only receive lobby room:updated.
+            await socket.join(`lobby:${code}`)
           }
 
           if (typeof ack === 'function') {
@@ -137,6 +141,7 @@ export function registerSocketHandlers(io: Server): void {
         return
       }
       void socket.leave(code)
+      void socket.leave(`lobby:${code}`)
       const identity = getSocketIdentity(socket.id)
       if (identity && identity.roomCode === code) {
         unregisterSocketPlayer(socket.id)
@@ -146,8 +151,11 @@ export function registerSocketHandlers(io: Server): void {
 
     socket.on('game:sync', (payload: unknown) => {
       const identity = getSocketIdentity(socket.id)
-      let code = identity?.roomCode ?? ''
+      if (!identity) {
+        return
+      }
 
+      let code = identity.roomCode
       if (typeof payload === 'object' && payload !== null) {
         const obj = payload as Record<string, unknown>
         const candidate = normalizeRoomCode(obj.roomCode ?? obj.code)
@@ -161,13 +169,11 @@ export function registerSocketHandlers(io: Server): void {
         }
       }
 
-      if (!code) {
+      if (code !== identity.roomCode) {
         return
       }
 
-      const verifiedPlayerId =
-        identity && identity.roomCode === code ? identity.playerId : undefined
-      syncGameStateForSocket(code, socket.id, verifiedPlayerId)
+      syncGameStateForSocket(code, socket.id, identity.playerId)
     })
 
     socket.on(
