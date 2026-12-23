@@ -28,6 +28,9 @@ export interface PublicGameState {
   currentDrawerUsername: string | null
   wordLength: number | null
   wordHint: string | null
+  correctGuesserIds: string[]
+  correctGuessCount: number
+  totalEligibleGuessers: number
   timeRemaining: number
   totalTime: number
   drawTime: number

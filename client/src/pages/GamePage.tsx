@@ -165,6 +165,8 @@ export function GamePage() {
               currentDrawerUsername: payload.drawerUsername,
               wordLength: null,
               wordHint: null,
+              correctGuesserIds: [],
+              correctGuessCount: 0,
               timeRemaining: payload.timeRemaining,
               totalTime: payload.totalTime,
               players: payload.players,
@@ -581,6 +583,14 @@ export function GamePage() {
                 <ChatPanel
                   roomCode={roomCode}
                   currentPlayerId={currentPlayerId}
+                  phase={game.phase}
+                  isDrawer={isDrawer}
+                  hasGuessedCorrectly={Boolean(
+                    currentPlayerId &&
+                      game.correctGuesserIds?.includes(currentPlayerId),
+                  )}
+                  correctCount={game.correctGuessCount ?? 0}
+                  totalEligible={game.totalEligibleGuessers ?? 0}
                   disabled={game.phase === 'game_ended'}
                 />
               </div>

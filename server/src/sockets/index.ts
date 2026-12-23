@@ -5,6 +5,7 @@ import {
   getChatHistory,
 } from '../services/chat.service'
 import { clearSocketRateLimit } from '../services/drawing.service'
+import { clearSocketGuessRateLimit } from '../services/guess.service'
 import {
   handlePlayerConnected,
   handlePlayerDisconnected,
@@ -23,6 +24,7 @@ import { logger } from '../utils/logger'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode'
 import { registerChatHandlers } from './chat.handlers'
 import { registerDrawingHandlers } from './drawing.handlers'
+import { registerGuessHandlers } from './guess.handlers'
 
 function toErrorPayload(error: unknown): GameErrorPayload {
   if (error instanceof AppError) {
@@ -56,6 +58,7 @@ export function registerSocketHandlers(io: Server): void {
     logger.info(`Socket connected: ${socket.id}`)
     registerDrawingHandlers(io, socket)
     registerChatHandlers(io, socket)
+    registerGuessHandlers(io, socket)
 
     socket.on(
       'room:subscribe',
@@ -248,6 +251,7 @@ export function registerSocketHandlers(io: Server): void {
     socket.on('disconnect', (reason) => {
       clearSocketRateLimit(socket.id)
       clearSocketChatRateLimit(socket.id)
+      clearSocketGuessRateLimit(socket.id)
       const identity = unregisterSocketPlayer(socket.id)
       if (identity) {
         handlePlayerDisconnected(identity.roomCode, identity.playerId)

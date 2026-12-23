@@ -17,6 +17,10 @@ import type {
 import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { validateRoomCode } from '../utils/validation'
+import type {
+  GuessHistoryPayload,
+  GuessSubmitResult,
+} from '../types/guess.types'
 import {
   clearAllChatHistories,
   clearAllChatRateLimits,
@@ -29,6 +33,15 @@ import {
   deleteCanvas,
   getCanvasState,
 } from './drawing.service'
+import {
+  clearAllGuessHistories,
+  clearAllGuessRateLimits,
+  clearGuessHistory,
+  getGuessHistory,
+  normalizeGuessForComparison,
+  recordCorrectGuessNotice,
+  recordIncorrectGuess,
+} from './guess.service'
 import type { SerializedRoom } from './room.service'
 import {
   getPlayerSocketIds,
@@ -55,6 +68,8 @@ interface InternalGameState {
   usedWords: Set<string>
   wordOptions: string[]
   selectedWord: string | null
+  correctGuessers: Set<string>
+  turnEnding: boolean
   timeRemaining: number
   totalTime: number
   lastRevealedWord: string | null
@@ -128,11 +143,50 @@ function clonePlayers(players: readonly GamePlayerState[]): GamePlayerState[] {
   return players.map((player) => ({ ...player }))
 }
 
+function getEligibleGuessers(game: InternalGameState): GamePlayerState[] {
+  const drawerId = getCurrentDrawerId(game)
+  if (!drawerId) {
+    return []
+  }
+  return game.players.filter((player) => player.playerId !== drawerId)
+}
+
+function getCorrectGuessStats(game: InternalGameState): {
+  correctGuesserIds: string[]
+  correctGuessCount: number
+  totalEligibleGuessers: number
+} {
+  const eligible = getEligibleGuessers(game)
+  const correctGuesserIds = eligible
+    .filter((player) => game.correctGuessers.has(player.playerId))
+    .map((player) => player.playerId)
+
+  return {
+    correctGuesserIds,
+    correctGuessCount: correctGuesserIds.length,
+    totalEligibleGuessers: eligible.length,
+  }
+}
+
+function buildGuessHistoryPayload(game: InternalGameState): GuessHistoryPayload {
+  const stats = getCorrectGuessStats(game)
+  return {
+    roomCode: game.roomCode,
+    round: game.round,
+    turnNumber: Math.min(game.turnIndex + 1, game.turnOrder.length),
+    entries: getGuessHistory(game.roomCode),
+    correctPlayerIds: stats.correctGuesserIds,
+    correctCount: stats.correctGuessCount,
+    totalEligible: stats.totalEligibleGuessers,
+  }
+}
+
 function toPublicState(game: InternalGameState): PublicGameState {
   const drawerId = getCurrentDrawerId(game)
   const drawer = getPlayerById(game, drawerId)
   const hasSelectedWord =
     game.phase === 'drawing' && game.selectedWord !== null
+  const guessStats = getCorrectGuessStats(game)
 
   return {
     roomCode: game.roomCode,
@@ -145,6 +199,9 @@ function toPublicState(game: InternalGameState): PublicGameState {
     currentDrawerUsername: drawer?.username ?? null,
     wordLength: hasSelectedWord && game.selectedWord ? game.selectedWord.length : null,
     wordHint: hasSelectedWord && game.selectedWord ? maskWord(game.selectedWord) : null,
+    correctGuesserIds: guessStats.correctGuesserIds,
+    correctGuessCount: guessStats.correctGuessCount,
+    totalEligibleGuessers: guessStats.totalEligibleGuessers,
     timeRemaining: game.timeRemaining,
     totalTime: game.totalTime,
     drawTime: game.drawTime,
@@ -236,6 +293,9 @@ function startCountdown(
 function applySelectedWord(game: InternalGameState, word: string): void {
   clearCountdownTimer(game)
   clearCanvas(game.roomCode)
+  clearGuessHistory(game.roomCode)
+  game.correctGuessers.clear()
+  game.turnEnding = false
   game.selectedWord = word
   game.usedWords.add(word)
   game.wordOptions = []
@@ -260,6 +320,7 @@ function applySelectedWord(game: InternalGameState, word: string): void {
     }
     io.to(game.roomCode).emit('word:selected', selectedPayload)
     io.to(game.roomCode).emit('draw:cleared', { roomCode: game.roomCode })
+    io.to(game.roomCode).emit('guess:history', buildGuessHistoryPayload(game))
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
 
@@ -291,6 +352,9 @@ function finishGame(game: InternalGameState): void {
   clearGameTimers(game)
   deleteCanvas(game.roomCode)
   deleteChatHistory(game.roomCode)
+  clearGuessHistory(game.roomCode)
+  game.correctGuessers.clear()
+  game.turnEnding = true
   game.phase = 'game_ended'
   game.selectedWord = null
   game.wordOptions = []
@@ -345,6 +409,9 @@ function advanceTurnOrder(game: InternalGameState): void {
 function startTurn(game: InternalGameState): void {
   clearGameTimers(game)
   clearCanvas(game.roomCode)
+  clearGuessHistory(game.roomCode)
+  game.correctGuessers.clear()
+  game.turnEnding = false
   game.phase = 'choosing_word'
   game.selectedWord = null
   game.lastRevealedWord = null
@@ -372,6 +439,7 @@ function startTurn(game: InternalGameState): void {
       players: clonePlayers(game.players),
     }
     io.to(game.roomCode).emit('draw:cleared', { roomCode: game.roomCode })
+    io.to(game.roomCode).emit('guess:history', buildGuessHistoryPayload(game))
     io.to(game.roomCode).emit('turn:started', turnPayload)
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
@@ -393,10 +461,16 @@ export function endCurrentTurn(
   reason: RoundEndReason,
 ): void {
   const game = activeGames.get(rawRoomCode.toUpperCase())
-  if (!game || game.phase === 'round_ended' || game.phase === 'game_ended') {
+  if (
+    !game ||
+    game.turnEnding ||
+    game.phase === 'round_ended' ||
+    game.phase === 'game_ended'
+  ) {
     return
   }
 
+  game.turnEnding = true
   clearGameTimers(game)
 
   const revealedWord = game.selectedWord ?? game.wordOptions[0] ?? ''
@@ -487,6 +561,8 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
     usedWords: new Set<string>(),
     wordOptions: [],
     selectedWord: null,
+    correctGuessers: new Set<string>(),
+    turnEnding: false,
     timeRemaining: GAME_TIMINGS.wordChoiceSeconds,
     totalTime: GAME_TIMINGS.wordChoiceSeconds,
     lastRevealedWord: null,
@@ -502,6 +578,7 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
   activeGames.set(room.code, game)
   clearCanvas(room.code)
   deleteChatHistory(room.code)
+  clearGuessHistory(room.code)
 
   const io = getIO()
   if (io) {
@@ -593,6 +670,110 @@ export function assertCanDraw(rawRoomCode: string, playerId: string): void {
   }
 }
 
+export function submitGuess(
+  rawRoomCode: string,
+  playerId: string,
+  username: string,
+  displayGuess: string,
+): GuessSubmitResult {
+  const roomCode = validateRoomCode(rawRoomCode)
+  const game = activeGames.get(roomCode)
+
+  if (!game) {
+    throw new AppError(404, 'No active game found for this room', 'GAME_NOT_FOUND')
+  }
+
+  if (game.phase !== 'drawing' || !game.selectedWord || game.turnEnding) {
+    throw new AppError(
+      409,
+      'Guesses are only accepted during an active drawing turn',
+      'INVALID_GAME_PHASE',
+    )
+  }
+
+  const player = getPlayerById(game, playerId)
+  if (!player) {
+    throw new AppError(403, 'You are not a player in this game', 'NOT_IN_GAME')
+  }
+
+  const currentDrawerId = getCurrentDrawerId(game)
+  if (currentDrawerId && currentDrawerId === playerId) {
+    throw new AppError(
+      403,
+      'The current drawer cannot guess their own word',
+      'DRAWER_CANNOT_GUESS',
+    )
+  }
+
+  if (game.correctGuessers.has(playerId)) {
+    throw new AppError(
+      409,
+      'You have already guessed the word correctly for this turn',
+      'ALREADY_GUESSED',
+    )
+  }
+
+  const isMatch =
+    normalizeGuessForComparison(displayGuess) ===
+    normalizeGuessForComparison(game.selectedWord)
+
+  if (!isMatch) {
+    const entry = recordIncorrectGuess(
+      game.roomCode,
+      playerId,
+      username,
+      displayGuess,
+    )
+    return {
+      outcome: 'incorrect',
+      entry,
+    }
+  }
+
+  // Record synchronously before any async work so concurrent guesses cannot duplicate.
+  game.correctGuessers.add(playerId)
+  const notice = recordCorrectGuessNotice(game.roomCode, playerId, username)
+
+  const eligible = getEligibleGuessers(game)
+  const connectedEligible = eligible.filter((p) => p.connected)
+  const activePool = connectedEligible.length > 0 ? connectedEligible : eligible
+  const allGuessed =
+    activePool.length > 0 &&
+    activePool.every((p) => game.correctGuessers.has(p.playerId))
+
+  const stats = getCorrectGuessStats(game)
+
+  return {
+    outcome: 'correct',
+    entry: {
+      ...notice,
+      correctCount: stats.correctGuessCount,
+      totalEligible: stats.totalEligibleGuessers,
+    },
+    allGuessed,
+  }
+}
+
+export function getGuessSyncPayload(
+  rawRoomCode: string,
+): GuessHistoryPayload | null {
+  const roomCode = validateRoomCode(rawRoomCode)
+  const game = activeGames.get(roomCode)
+  return game ? buildGuessHistoryPayload(game) : null
+}
+
+export function emitGameStateToRoom(rawRoomCode: string): void {
+  const io = getIO()
+  if (!io) {
+    return
+  }
+  const game = activeGames.get(rawRoomCode.toUpperCase())
+  if (!game) {
+    return
+  }
+  io.to(game.roomCode).emit('game:state', toPublicState(game))
+}
+
 export function getPublicGameState(rawRoomCode: unknown): PublicGameState | null {
   const roomCode = validateRoomCode(rawRoomCode)
   const game = activeGames.get(roomCode)
@@ -621,6 +802,7 @@ export function syncGameStateForSocket(
       roomCode: game.roomCode,
       strokes: getCanvasState(game.roomCode),
     })
+    io.to(socketId).emit('guess:history', buildGuessHistoryPayload(game))
   }
 
   if (
@@ -718,4 +900,6 @@ export function cleanupAllGames(): void {
   clearAllRateLimits()
   clearAllChatHistories()
   clearAllChatRateLimits()
+  clearAllGuessHistories()
+  clearAllGuessRateLimits()
 }
