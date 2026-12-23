@@ -1,6 +1,8 @@
 import { api } from './api.ts'
 import type {
   CreateRoomPayload,
+  GameState,
+  GameStateResponse,
   JoinRoomPayload,
   Room,
   RoomResponse,
@@ -49,4 +51,11 @@ export async function updatePlayerReady(
     payload,
   )
   return data.room
+}
+
+export async function getGameState(code: string): Promise<GameState | null> {
+  const { data } = await api.get<GameStateResponse>(
+    `/rooms/${encodeURIComponent(code.trim().toUpperCase())}/game`,
+  )
+  return data.game
 }

@@ -3,6 +3,8 @@ import app from './app'
 import { connectDatabase, disconnectDatabase } from './config/database'
 import { env } from './config/env'
 import { initSocket } from './config/socket'
+import { cleanupAllGames } from './services/game.service'
+import { clearSocketRegistry } from './services/socketRegistry.service'
 import { logger } from './utils/logger'
 
 async function startServer(): Promise<void> {
@@ -24,6 +26,8 @@ async function startServer(): Promise<void> {
 
   const shutdown = (signal: string): void => {
     logger.info(`Received ${signal}. Shutting down gracefully...`)
+    cleanupAllGames()
+    clearSocketRegistry()
     io.close(() => {
       httpServer.close(async () => {
         await disconnectDatabase()

@@ -9,6 +9,7 @@ import {
 } from '../models/room.model'
 import { AppError } from '../utils/appError'
 import { generateRoomCode } from '../utils/roomCode'
+import { initializeGameForRoom } from './game.service'
 import {
   escapeRegex,
   validatePlayerId,
@@ -312,6 +313,7 @@ export async function startRoom(
 
   const serialized = serializeRoom(startedRoom)
   emitRoomUpdated(serialized)
+  initializeGameForRoom(serialized)
   return serialized
 }
 

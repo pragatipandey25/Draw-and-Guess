@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express'
+import { getPublicGameState } from '../services/game.service'
 import {
   createRoom,
   getRoomByCode,
@@ -68,6 +69,20 @@ export async function updateReadyHandler(
   try {
     const room = await updatePlayerReady(req.params.code, req.body ?? {})
     res.status(200).json({ room })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function getGameStateHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    await getRoomByCode(req.params.code)
+    const game = getPublicGameState(req.params.code)
+    res.status(200).json({ game })
   } catch (error) {
     next(error)
   }

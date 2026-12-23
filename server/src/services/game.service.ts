@@ -1,0 +1,664 @@
+import crypto from 'crypto'
+import { getIO } from '../config/socket'
+import { maskWord, pickWordOptions } from '../data/words'
+import { RoomModel } from '../models/room.model'
+import type {
+  GameEndedPayload,
+  GamePhase,
+  GamePlayerState,
+  PublicGameState,
+  RoundEndedPayload,
+  RoundEndReason,
+  TimerUpdatePayload,
+  TurnStartedPayload,
+  WordOptionsPayload,
+  WordSelectedPayload,
+} from '../types/game.types'
+import { AppError } from '../utils/appError'
+import { logger } from '../utils/logger'
+import { validateRoomCode } from '../utils/validation'
+import type { SerializedRoom } from './room.service'
+import {
+  getPlayerSocketIds,
+  isPlayerSocketConnected,
+} from './socketRegistry.service'
+
+export const GAME_TIMINGS = {
+  wordChoiceSeconds: 15,
+  roundTransitionSeconds: 4,
+  drawerDisconnectGraceSeconds: 10,
+} as const
+
+interface InternalGameState {
+  roomCode: string
+  hostPlayerId: string
+  phase: GamePhase
+  round: number
+  totalRounds: number
+  turnOrder: string[]
+  turnIndex: number
+  drawTime: number
+  wordCount: number
+  players: GamePlayerState[]
+  usedWords: Set<string>
+  wordOptions: string[]
+  selectedWord: string | null
+  timeRemaining: number
+  totalTime: number
+  lastRevealedWord: string | null
+  lastRoundEndReason: RoundEndReason | null
+  winners: GamePlayerState[]
+  startedAt: string
+  finishedAt: string | null
+  countdownTimer: NodeJS.Timeout | null
+  transitionTimer: NodeJS.Timeout | null
+  disconnectGraceTimer: NodeJS.Timeout | null
+}
+
+const activeGames = new Map<string, InternalGameState>()
+
+function shuffle<T>(items: readonly T[]): T[] {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(0, i + 1)
+    const temp = result[i]
+    result[i] = result[j]
+    result[j] = temp
+  }
+  return result
+}
+
+function clearCountdownTimer(game: InternalGameState): void {
+  if (game.countdownTimer) {
+    clearInterval(game.countdownTimer)
+    game.countdownTimer = null
+  }
+}
+
+function clearTransitionTimer(game: InternalGameState): void {
+  if (game.transitionTimer) {
+    clearTimeout(game.transitionTimer)
+    game.transitionTimer = null
+  }
+}
+
+function clearDisconnectGraceTimer(game: InternalGameState): void {
+  if (game.disconnectGraceTimer) {
+    clearTimeout(game.disconnectGraceTimer)
+    game.disconnectGraceTimer = null
+  }
+}
+
+function clearGameTimers(game: InternalGameState): void {
+  clearCountdownTimer(game)
+  clearTransitionTimer(game)
+  clearDisconnectGraceTimer(game)
+}
+
+function getPlayerById(
+  game: InternalGameState,
+  playerId: string | null,
+): GamePlayerState | null {
+  if (!playerId) {
+    return null
+  }
+  return game.players.find((player) => player.playerId === playerId) ?? null
+}
+
+function getCurrentDrawerId(game: InternalGameState): string | null {
+  if (game.phase === 'game_ended') {
+    return null
+  }
+  return game.turnOrder[game.turnIndex] ?? null
+}
+
+function clonePlayers(players: readonly GamePlayerState[]): GamePlayerState[] {
+  return players.map((player) => ({ ...player }))
+}
+
+function toPublicState(game: InternalGameState): PublicGameState {
+  const drawerId = getCurrentDrawerId(game)
+  const drawer = getPlayerById(game, drawerId)
+  const hasSelectedWord =
+    game.phase === 'drawing' && game.selectedWord !== null
+
+  return {
+    roomCode: game.roomCode,
+    phase: game.phase,
+    round: game.round,
+    totalRounds: game.totalRounds,
+    turnNumber: Math.min(game.turnIndex + 1, game.turnOrder.length),
+    totalTurnsInRound: game.turnOrder.length,
+    currentDrawerId: drawerId,
+    currentDrawerUsername: drawer?.username ?? null,
+    wordLength: hasSelectedWord && game.selectedWord ? game.selectedWord.length : null,
+    wordHint: hasSelectedWord && game.selectedWord ? maskWord(game.selectedWord) : null,
+    timeRemaining: game.timeRemaining,
+    totalTime: game.totalTime,
+    drawTime: game.drawTime,
+    wordCount: game.wordCount,
+    players: clonePlayers(game.players),
+    lastRevealedWord: game.lastRevealedWord,
+    lastRoundEndReason: game.lastRoundEndReason,
+    winners: clonePlayers(game.winners),
+    startedAt: game.startedAt,
+    finishedAt: game.finishedAt,
+  }
+}
+
+function emitWordOptionsToDrawer(game: InternalGameState): void {
+  const io = getIO()
+  if (!io || game.phase !== 'choosing_word') {
+    return
+  }
+
+  const drawerId = getCurrentDrawerId(game)
+  if (!drawerId) {
+    return
+  }
+
+  const payload: WordOptionsPayload = {
+    roomCode: game.roomCode,
+    round: game.round,
+    options: [...game.wordOptions],
+    timeRemaining: game.timeRemaining,
+    totalTime: game.totalTime,
+  }
+
+  const socketIds = getPlayerSocketIds(game.roomCode, drawerId)
+  for (const socketId of socketIds) {
+    io.to(socketId).emit('word:options', payload)
+  }
+}
+
+function emitWordOptionsToSocket(
+  game: InternalGameState,
+  socketId: string,
+): void {
+  const io = getIO()
+  if (!io || game.phase !== 'choosing_word') {
+    return
+  }
+
+  const payload: WordOptionsPayload = {
+    roomCode: game.roomCode,
+    round: game.round,
+    options: [...game.wordOptions],
+    timeRemaining: game.timeRemaining,
+    totalTime: game.totalTime,
+  }
+
+  io.to(socketId).emit('word:options', payload)
+}
+
+function startCountdown(
+  game: InternalGameState,
+  durationSeconds: number,
+  onExpire: () => void,
+): void {
+  clearCountdownTimer(game)
+  game.timeRemaining = durationSeconds
+  game.totalTime = durationSeconds
+
+  game.countdownTimer = setInterval(() => {
+    game.timeRemaining = Math.max(0, game.timeRemaining - 1)
+
+    const io = getIO()
+    if (io) {
+      const timerPayload: TimerUpdatePayload = {
+        roomCode: game.roomCode,
+        phase: game.phase,
+        timeRemaining: game.timeRemaining,
+        totalTime: game.totalTime,
+      }
+      io.to(game.roomCode).emit('timer:update', timerPayload)
+    }
+
+    if (game.timeRemaining <= 0) {
+      clearCountdownTimer(game)
+      onExpire()
+    }
+  }, 1000)
+}
+
+function applySelectedWord(game: InternalGameState, word: string): void {
+  clearCountdownTimer(game)
+  game.selectedWord = word
+  game.usedWords.add(word)
+  game.wordOptions = []
+  game.phase = 'drawing'
+  game.timeRemaining = game.drawTime
+  game.totalTime = game.drawTime
+
+  const drawerId = getCurrentDrawerId(game) ?? ''
+  const drawer = getPlayerById(game, drawerId)
+
+  const io = getIO()
+  if (io) {
+    const selectedPayload: WordSelectedPayload = {
+      roomCode: game.roomCode,
+      round: game.round,
+      drawerId,
+      drawerUsername: drawer?.username ?? 'Unknown',
+      wordLength: word.length,
+      wordHint: maskWord(word),
+      timeRemaining: game.drawTime,
+      totalTime: game.drawTime,
+    }
+    io.to(game.roomCode).emit('word:selected', selectedPayload)
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+
+  startCountdown(game, game.drawTime, () => {
+    endCurrentTurn(game.roomCode, 'timeout')
+  })
+}
+
+function computeWinners(players: readonly GamePlayerState[]): GamePlayerState[] {
+  if (players.length === 0) {
+    return []
+  }
+  const topScore = Math.max(...players.map((player) => player.score))
+  return clonePlayers(players.filter((player) => player.score === topScore))
+}
+
+async function persistRoomFinished(roomCode: string): Promise<void> {
+  try {
+    await RoomModel.updateOne(
+      { code: roomCode },
+      { $set: { status: 'finished' } },
+    )
+  } catch (error) {
+    logger.error(`Failed to mark room ${roomCode} as finished`, error)
+  }
+}
+
+function finishGame(game: InternalGameState): void {
+  clearGameTimers(game)
+  game.phase = 'game_ended'
+  game.selectedWord = null
+  game.wordOptions = []
+  game.timeRemaining = 0
+  game.totalTime = 0
+  game.finishedAt = new Date().toISOString()
+  game.winners = computeWinners(game.players)
+
+  const io = getIO()
+  if (io) {
+    const endedPayload: GameEndedPayload = {
+      roomCode: game.roomCode,
+      totalRounds: game.totalRounds,
+      players: clonePlayers(game.players),
+      winners: clonePlayers(game.winners),
+      finishedAt: game.finishedAt,
+    }
+    io.to(game.roomCode).emit('game:ended', endedPayload)
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+
+  void persistRoomFinished(game.roomCode)
+  logger.info(`Game ended for room ${game.roomCode}`)
+}
+
+function hasMoreTurns(game: InternalGameState): boolean {
+  const isLastTurnInRound = game.turnIndex >= game.turnOrder.length - 1
+  const isLastRound = game.round >= game.totalRounds
+  return !(isLastTurnInRound && isLastRound)
+}
+
+function advanceTurnOrder(game: InternalGameState): void {
+  if (game.turnIndex < game.turnOrder.length - 1) {
+    game.turnIndex += 1
+    return
+  }
+
+  const previousDrawerId = game.turnOrder[game.turnIndex]
+  game.round += 1
+  game.turnIndex = 0
+
+  const nextOrder = shuffle(game.players.map((player) => player.playerId))
+  if (nextOrder.length > 1 && nextOrder[0] === previousDrawerId) {
+    const swapIndex = crypto.randomInt(1, nextOrder.length)
+    const temp = nextOrder[0]
+    nextOrder[0] = nextOrder[swapIndex]
+    nextOrder[swapIndex] = temp
+  }
+  game.turnOrder = nextOrder
+}
+
+function startTurn(game: InternalGameState): void {
+  clearGameTimers(game)
+  game.phase = 'choosing_word'
+  game.selectedWord = null
+  game.lastRevealedWord = null
+  game.lastRoundEndReason = null
+  game.wordOptions = pickWordOptions(game.wordCount, game.usedWords)
+  game.timeRemaining = GAME_TIMINGS.wordChoiceSeconds
+  game.totalTime = GAME_TIMINGS.wordChoiceSeconds
+
+  const drawerId = getCurrentDrawerId(game) ?? ''
+  const drawer = getPlayerById(game, drawerId)
+
+  const io = getIO()
+  if (io) {
+    const turnPayload: TurnStartedPayload = {
+      roomCode: game.roomCode,
+      round: game.round,
+      totalRounds: game.totalRounds,
+      turnNumber: game.turnIndex + 1,
+      totalTurnsInRound: game.turnOrder.length,
+      drawerId,
+      drawerUsername: drawer?.username ?? 'Unknown',
+      phase: 'choosing_word',
+      timeRemaining: game.timeRemaining,
+      totalTime: game.totalTime,
+      players: clonePlayers(game.players),
+    }
+    io.to(game.roomCode).emit('turn:started', turnPayload)
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+
+  emitWordOptionsToDrawer(game)
+
+  startCountdown(game, GAME_TIMINGS.wordChoiceSeconds, () => {
+    const fallbackWord = game.wordOptions[0]
+    if (fallbackWord && game.phase === 'choosing_word') {
+      applySelectedWord(game, fallbackWord)
+    } else {
+      endCurrentTurn(game.roomCode, 'timeout')
+    }
+  })
+}
+
+export function endCurrentTurn(
+  rawRoomCode: string,
+  reason: RoundEndReason,
+): void {
+  const game = activeGames.get(rawRoomCode.toUpperCase())
+  if (!game || game.phase === 'round_ended' || game.phase === 'game_ended') {
+    return
+  }
+
+  clearGameTimers(game)
+
+  const revealedWord = game.selectedWord ?? game.wordOptions[0] ?? ''
+  const drawerId = getCurrentDrawerId(game) ?? ''
+  const drawer = getPlayerById(game, drawerId)
+  const isGameOver = !hasMoreTurns(game)
+
+  game.phase = 'round_ended'
+  game.lastRevealedWord = revealedWord
+  game.lastRoundEndReason = reason
+  game.selectedWord = null
+  game.wordOptions = []
+  game.timeRemaining = isGameOver ? 0 : GAME_TIMINGS.roundTransitionSeconds
+  game.totalTime = isGameOver ? 0 : GAME_TIMINGS.roundTransitionSeconds
+
+  const io = getIO()
+  if (io) {
+    const roundEndedPayload: RoundEndedPayload = {
+      roomCode: game.roomCode,
+      round: game.round,
+      totalRounds: game.totalRounds,
+      drawerId,
+      drawerUsername: drawer?.username ?? 'Unknown',
+      word: revealedWord,
+      reason,
+      isGameOver,
+      nextTransitionSeconds: GAME_TIMINGS.roundTransitionSeconds,
+      players: clonePlayers(game.players),
+    }
+    io.to(game.roomCode).emit('round:ended', roundEndedPayload)
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+
+  if (isGameOver) {
+    finishGame(game)
+    return
+  }
+
+  game.transitionTimer = setTimeout(() => {
+    if (game.phase !== 'round_ended') {
+      return
+    }
+    advanceTurnOrder(game)
+    startTurn(game)
+  }, GAME_TIMINGS.roundTransitionSeconds * 1000)
+}
+
+export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
+  const existing = activeGames.get(room.code)
+  if (existing && existing.phase !== 'game_ended') {
+    return toPublicState(existing)
+  }
+
+  if (existing) {
+    clearGameTimers(existing)
+    activeGames.delete(room.code)
+  }
+
+  if (room.players.length < 2) {
+    throw new AppError(
+      400,
+      'At least 2 players are required to start the game',
+      'NOT_ENOUGH_PLAYERS',
+    )
+  }
+
+  const players: GamePlayerState[] = room.players.map((player) => ({
+    playerId: player.playerId,
+    username: player.username,
+    score: 0,
+    isHost: player.playerId === room.hostPlayerId,
+    connected: isPlayerSocketConnected(room.code, player.playerId),
+  }))
+
+  const turnOrder = shuffle(players.map((player) => player.playerId))
+
+  const game: InternalGameState = {
+    roomCode: room.code,
+    hostPlayerId: room.hostPlayerId,
+    phase: 'choosing_word',
+    round: 1,
+    totalRounds: room.settings.rounds,
+    turnOrder,
+    turnIndex: 0,
+    drawTime: room.settings.drawTime,
+    wordCount: room.settings.wordCount,
+    players,
+    usedWords: new Set<string>(),
+    wordOptions: [],
+    selectedWord: null,
+    timeRemaining: GAME_TIMINGS.wordChoiceSeconds,
+    totalTime: GAME_TIMINGS.wordChoiceSeconds,
+    lastRevealedWord: null,
+    lastRoundEndReason: null,
+    winners: [],
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    countdownTimer: null,
+    transitionTimer: null,
+    disconnectGraceTimer: null,
+  }
+
+  activeGames.set(room.code, game)
+
+  const io = getIO()
+  if (io) {
+    io.to(room.code).emit('game:started', toPublicState(game))
+  }
+
+  startTurn(game)
+
+  logger.info(
+    `Game initialized for room ${room.code} with ${players.length} players and ${game.totalRounds} rounds`,
+  )
+
+  return toPublicState(game)
+}
+
+export function selectWordForTurn(
+  rawRoomCode: string,
+  playerId: string,
+  rawWord: unknown,
+): PublicGameState {
+  const roomCode = validateRoomCode(rawRoomCode)
+  const game = activeGames.get(roomCode)
+
+  if (!game) {
+    throw new AppError(404, 'No active game found for this room', 'GAME_NOT_FOUND')
+  }
+
+  if (game.phase !== 'choosing_word') {
+    throw new AppError(
+      409,
+      'Word selection is not active right now',
+      'INVALID_GAME_PHASE',
+    )
+  }
+
+  const currentDrawerId = getCurrentDrawerId(game)
+  if (!currentDrawerId || currentDrawerId !== playerId) {
+    throw new AppError(
+      403,
+      'Only the current drawer can select a word',
+      'NOT_CURRENT_DRAWER',
+    )
+  }
+
+  if (typeof rawWord !== 'string') {
+    throw new AppError(400, 'Selected word must be a string', 'INVALID_WORD')
+  }
+
+  const candidate = rawWord.trim()
+  const matchedOption = game.wordOptions.find(
+    (option) => option.toLowerCase() === candidate.toLowerCase(),
+  )
+
+  if (!matchedOption) {
+    throw new AppError(
+      400,
+      'Selected word is not among the offered options',
+      'WORD_NOT_ALLOWED',
+    )
+  }
+
+  applySelectedWord(game, matchedOption)
+  return toPublicState(game)
+}
+
+export function getPublicGameState(rawRoomCode: unknown): PublicGameState | null {
+  const roomCode = validateRoomCode(rawRoomCode)
+  const game = activeGames.get(roomCode)
+  return game ? toPublicState(game) : null
+}
+
+export function syncGameStateForSocket(
+  roomCode: string,
+  socketId: string,
+  playerId?: string,
+): void {
+  const io = getIO()
+  if (!io) {
+    return
+  }
+
+  const game = activeGames.get(roomCode.toUpperCase())
+  if (!game) {
+    return
+  }
+
+  io.to(socketId).emit('game:state', toPublicState(game))
+
+  if (
+    playerId &&
+    game.phase === 'choosing_word' &&
+    getCurrentDrawerId(game) === playerId
+  ) {
+    emitWordOptionsToSocket(game, socketId)
+  }
+}
+
+export function handlePlayerConnected(
+  roomCode: string,
+  playerId: string,
+): void {
+  const game = activeGames.get(roomCode.toUpperCase())
+  if (!game) {
+    return
+  }
+
+  const player = getPlayerById(game, playerId)
+  if (!player) {
+    return
+  }
+
+  const wasDisconnected = !player.connected
+  player.connected = true
+
+  if (getCurrentDrawerId(game) === playerId) {
+    clearDisconnectGraceTimer(game)
+  }
+
+  if (wasDisconnected) {
+    const io = getIO()
+    if (io) {
+      io.to(game.roomCode).emit('game:state', toPublicState(game))
+    }
+  }
+}
+
+export function handlePlayerDisconnected(
+  roomCode: string,
+  playerId: string,
+): void {
+  const game = activeGames.get(roomCode.toUpperCase())
+  if (!game || game.phase === 'game_ended') {
+    return
+  }
+
+  // Player may still have another open tab/socket for the same playerId.
+  if (isPlayerSocketConnected(roomCode, playerId)) {
+    return
+  }
+
+  const player = getPlayerById(game, playerId)
+  if (!player) {
+    return
+  }
+
+  player.connected = false
+
+  const io = getIO()
+  if (io) {
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+
+  const hasConnectedOther = game.players.some(
+    (item) => item.playerId !== playerId && item.connected,
+  )
+
+  if (
+    getCurrentDrawerId(game) === playerId &&
+    hasConnectedOther &&
+    (game.phase === 'choosing_word' || game.phase === 'drawing')
+  ) {
+    clearDisconnectGraceTimer(game)
+    game.disconnectGraceTimer = setTimeout(() => {
+      if (
+        getCurrentDrawerId(game) === playerId &&
+        !isPlayerSocketConnected(game.roomCode, playerId) &&
+        (game.phase === 'choosing_word' || game.phase === 'drawing')
+      ) {
+        endCurrentTurn(game.roomCode, 'drawer_disconnected')
+      }
+    }, GAME_TIMINGS.drawerDisconnectGraceSeconds * 1000)
+  }
+}
+
+export function cleanupAllGames(): void {
+  for (const game of activeGames.values()) {
+    clearGameTimers(game)
+  }
+  activeGames.clear()
+}

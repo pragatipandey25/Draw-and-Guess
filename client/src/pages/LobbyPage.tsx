@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
@@ -37,8 +37,10 @@ import {
 } from '../utils/storage.ts'
 
 export function LobbyPage() {
+  const navigate = useNavigate()
   const params = useParams<{ code: string }>()
   const roomCode = normalizeRoomCodeInput(params.code ?? '')
+  const navigatingToGameRef = useRef(false)
 
   const [room, setRoom] = useState<Room | null>(null)
   const [session, setSession] = useState<StoredPlayerSession | null>(() =>
@@ -96,6 +98,10 @@ export function LobbyPage() {
           setLoadError(null)
           setRoom(fetchedRoom)
           setSession(getRoomSession(roomCode))
+          if (fetchedRoom.status === 'started') {
+            navigatingToGameRef.current = true
+            navigate(`/room/${fetchedRoom.code}/game`, { replace: true })
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -116,7 +122,7 @@ export function LobbyPage() {
     return () => {
       cancelled = true
     }
-  }, [roomCode])
+  }, [roomCode, navigate])
 
   useEffect(() => {
     if (!roomCode) {
@@ -126,30 +132,50 @@ export function LobbyPage() {
     const socket = getSocket()
 
     const handleRoomUpdated = (updatedRoom: Room) => {
-      if (updatedRoom.code === roomCode) {
-        setRoom(updatedRoom)
+      if (updatedRoom.code !== roomCode) {
+        return
+      }
+      setRoom(updatedRoom)
+      if (updatedRoom.status === 'started') {
+        navigatingToGameRef.current = true
+        navigate(`/room/${updatedRoom.code}/game`)
       }
     }
 
+    const handleGameStarted = (payload: { roomCode: string }) => {
+      if (payload.roomCode !== roomCode) {
+        return
+      }
+      navigatingToGameRef.current = true
+      navigate(`/room/${roomCode}/game`)
+    }
+
     const handleConnect = () => {
-      socket.emit('room:subscribe', roomCode)
+      socket.emit('room:subscribe', {
+        code: roomCode,
+        ...(session?.playerId ? { playerId: session.playerId } : {}),
+      })
     }
 
     socket.on('connect', handleConnect)
     socket.on('room:updated', handleRoomUpdated)
+    socket.on('game:started', handleGameStarted)
 
     if (!socket.connected) {
       socket.connect()
     } else {
-      socket.emit('room:subscribe', roomCode)
+      handleConnect()
     }
 
     return () => {
-      socket.emit('room:unsubscribe', roomCode)
       socket.off('connect', handleConnect)
       socket.off('room:updated', handleRoomUpdated)
+      socket.off('game:started', handleGameStarted)
+      if (!navigatingToGameRef.current) {
+        socket.emit('room:unsubscribe', roomCode)
+      }
     }
-  }, [roomCode])
+  }, [roomCode, session?.playerId, navigate])
 
   const currentPlayer = room?.players.find(
     (p) => p.playerId === session?.playerId,
@@ -209,6 +235,8 @@ export function LobbyPage() {
     try {
       const updated = await startRoom(room.code, currentPlayer.playerId)
       setRoom(updated)
+      navigatingToGameRef.current = true
+      navigate(`/room/${updated.code}/game`)
     } catch (error) {
       setActionError(
         getApiErrorMessage(error, 'Failed to start the game.'),

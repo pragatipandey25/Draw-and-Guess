@@ -1,18 +1,110 @@
-import type { Server } from 'socket.io'
+import type { Server, Socket } from 'socket.io'
+import { RoomModel } from '../models/room.model'
+import {
+  handlePlayerConnected,
+  handlePlayerDisconnected,
+  selectWordForTurn,
+  syncGameStateForSocket,
+} from '../services/game.service'
+import { startRoom } from '../services/room.service'
+import {
+  getSocketIdentity,
+  registerSocketPlayer,
+  unregisterSocketPlayer,
+} from '../services/socketRegistry.service'
+import type { GameErrorPayload, SocketAck } from '../types/game.types'
+import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode'
+
+function toErrorPayload(error: unknown): GameErrorPayload {
+  if (error instanceof AppError) {
+    return {
+      message: error.message,
+      ...(error.code ? { code: error.code } : {}),
+    }
+  }
+  const message = error instanceof Error ? error.message : 'Unexpected error'
+  return { message, code: 'INTERNAL_ERROR' }
+}
+
+function sendError<T = undefined>(
+  socket: Socket,
+  error: unknown,
+  ack?: (response: SocketAck<T>) => void,
+): void {
+  const payload = toErrorPayload(error)
+  socket.emit('game:error', payload)
+  if (typeof ack === 'function') {
+    ack({
+      ok: false,
+      message: payload.message,
+      code: payload.code,
+    })
+  }
+}
 
 export function registerSocketHandlers(io: Server): void {
   io.on('connection', (socket) => {
     logger.info(`Socket connected: ${socket.id}`)
 
-    socket.on('room:subscribe', (rawCode: unknown) => {
-      const code = normalizeRoomCode(rawCode)
-      if (!ROOM_CODE_REGEX.test(code)) {
-        return
-      }
-      void socket.join(code)
-    })
+    socket.on(
+      'room:subscribe',
+      async (
+        payload: unknown,
+        ack?: (response: SocketAck<{ roomCode: string; bound: boolean }>) => void,
+      ) => {
+        try {
+          let rawCode: unknown
+          let rawPlayerId: unknown
+
+          if (typeof payload === 'string') {
+            rawCode = payload
+          } else if (typeof payload === 'object' && payload !== null) {
+            const obj = payload as Record<string, unknown>
+            rawCode = obj.code ?? obj.roomCode
+            rawPlayerId = obj.playerId
+          }
+
+          const code = normalizeRoomCode(rawCode)
+          if (!ROOM_CODE_REGEX.test(code)) {
+            throw new AppError(
+              400,
+              'Room code must be 6 alphanumeric characters',
+              'INVALID_ROOM_CODE',
+            )
+          }
+
+          await socket.join(code)
+
+          let verifiedPlayerId: string | undefined
+          if (typeof rawPlayerId === 'string' && rawPlayerId.trim().length > 0) {
+            const candidatePlayerId = rawPlayerId.trim()
+            const room = await RoomModel.findOne(
+              { code, 'players.playerId': candidatePlayerId },
+              { _id: 1 },
+            ).lean()
+
+            if (room) {
+              verifiedPlayerId = candidatePlayerId
+              registerSocketPlayer(socket.id, code, verifiedPlayerId)
+              handlePlayerConnected(code, verifiedPlayerId)
+            }
+          }
+
+          syncGameStateForSocket(code, socket.id, verifiedPlayerId)
+
+          if (typeof ack === 'function') {
+            ack({
+              ok: true,
+              data: { roomCode: code, bound: Boolean(verifiedPlayerId) },
+            })
+          }
+        } catch (error) {
+          sendError(socket, error, ack)
+        }
+      },
+    )
 
     socket.on('room:unsubscribe', (rawCode: unknown) => {
       const code = normalizeRoomCode(rawCode)
@@ -20,9 +112,122 @@ export function registerSocketHandlers(io: Server): void {
         return
       }
       void socket.leave(code)
+      const identity = getSocketIdentity(socket.id)
+      if (identity && identity.roomCode === code) {
+        unregisterSocketPlayer(socket.id)
+        handlePlayerDisconnected(identity.roomCode, identity.playerId)
+      }
     })
 
+    socket.on('game:sync', (payload: unknown) => {
+      const identity = getSocketIdentity(socket.id)
+      let code = identity?.roomCode ?? ''
+
+      if (typeof payload === 'object' && payload !== null) {
+        const obj = payload as Record<string, unknown>
+        const candidate = normalizeRoomCode(obj.roomCode ?? obj.code)
+        if (ROOM_CODE_REGEX.test(candidate)) {
+          code = candidate
+        }
+      } else if (typeof payload === 'string') {
+        const candidate = normalizeRoomCode(payload)
+        if (ROOM_CODE_REGEX.test(candidate)) {
+          code = candidate
+        }
+      }
+
+      if (!code) {
+        return
+      }
+
+      const verifiedPlayerId =
+        identity && identity.roomCode === code ? identity.playerId : undefined
+      syncGameStateForSocket(code, socket.id, verifiedPlayerId)
+    })
+
+    socket.on(
+      'game:start',
+      async (payload: unknown, ack?: (response: SocketAck) => void) => {
+        try {
+          const identity = getSocketIdentity(socket.id)
+          if (!identity) {
+            throw new AppError(
+              401,
+              'You must join the room before starting the game',
+              'UNAUTHENTICATED_SOCKET',
+            )
+          }
+
+          if (typeof payload === 'object' && payload !== null) {
+            const obj = payload as Record<string, unknown>
+            const requestedCode = normalizeRoomCode(obj.roomCode ?? obj.code)
+            if (requestedCode && requestedCode !== identity.roomCode) {
+              throw new AppError(
+                403,
+                'Cannot start a different room from this socket',
+                'ROOM_MISMATCH',
+              )
+            }
+          }
+
+          await startRoom(identity.roomCode, identity.playerId)
+
+          if (typeof ack === 'function') {
+            ack({ ok: true })
+          }
+        } catch (error) {
+          sendError(socket, error, ack)
+        }
+      },
+    )
+
+    socket.on(
+      'word:select',
+      (payload: unknown, ack?: (response: SocketAck) => void) => {
+        try {
+          const identity = getSocketIdentity(socket.id)
+          if (!identity) {
+            throw new AppError(
+              401,
+              'You must be connected as a room player to select a word',
+              'UNAUTHENTICATED_SOCKET',
+            )
+          }
+
+          if (typeof payload !== 'object' || payload === null) {
+            throw new AppError(
+              400,
+              'Invalid word selection payload',
+              'INVALID_PAYLOAD',
+            )
+          }
+
+          const obj = payload as Record<string, unknown>
+          const requestedCode = normalizeRoomCode(obj.roomCode ?? obj.code)
+          if (requestedCode && requestedCode !== identity.roomCode) {
+            throw new AppError(
+              403,
+              'Cannot select a word for a different room',
+              'ROOM_MISMATCH',
+            )
+          }
+
+          selectWordForTurn(identity.roomCode, identity.playerId, obj.word)
+
+          if (typeof ack === 'function') {
+            ack({ ok: true })
+          }
+        } catch (error) {
+          sendError(socket, error, ack)
+        }
+      },
+    )
+
     socket.on('disconnect', (reason) => {
+      const identity = unregisterSocketPlayer(socket.id)
+      if (identity) {
+        handlePlayerDisconnected(identity.roomCode, identity.playerId)
+      }
       logger.info(`Socket disconnected: ${socket.id} (${reason})`)
     })
   })
