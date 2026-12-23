@@ -21,6 +21,10 @@ export function getDatabaseStatus(): DatabaseStatus {
 
 export async function connectDatabase(): Promise<boolean> {
   if (!env.mongodbUri) {
+    if (env.nodeEnv === 'production') {
+      throw new Error('MONGODB_URI is required in production.')
+    }
+
     logger.warn(
       'MONGODB_URI is not set. Skipping MongoDB connection until configured in server/.env.',
     )

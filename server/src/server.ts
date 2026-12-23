@@ -18,9 +18,13 @@ async function startServer(): Promise<void> {
     process.exit(1)
   }
 
-  httpServer.listen(env.port, () => {
+  httpServer.listen(env.port, '0.0.0.0', () => {
+    const location =
+      env.nodeEnv === 'production'
+        ? `0.0.0.0:${env.port}`
+        : `http://localhost:${env.port}`
     logger.info(
-      `Server listening on http://localhost:${env.port} (${env.nodeEnv})`,
+      `Server listening on ${location} (${env.nodeEnv})`,
     )
   })
 
