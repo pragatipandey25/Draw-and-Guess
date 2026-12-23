@@ -1,5 +1,6 @@
 import type { Server, Socket } from 'socket.io'
 import { RoomModel } from '../models/room.model'
+import { clearSocketRateLimit } from '../services/drawing.service'
 import {
   handlePlayerConnected,
   handlePlayerDisconnected,
@@ -16,6 +17,7 @@ import type { GameErrorPayload, SocketAck } from '../types/game.types'
 import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode'
+import { registerDrawingHandlers } from './drawing.handlers'
 
 function toErrorPayload(error: unknown): GameErrorPayload {
   if (error instanceof AppError) {
@@ -47,6 +49,7 @@ function sendError<T = undefined>(
 export function registerSocketHandlers(io: Server): void {
   io.on('connection', (socket) => {
     logger.info(`Socket connected: ${socket.id}`)
+    registerDrawingHandlers(io, socket)
 
     socket.on(
       'room:subscribe',
@@ -224,6 +227,7 @@ export function registerSocketHandlers(io: Server): void {
     )
 
     socket.on('disconnect', (reason) => {
+      clearSocketRateLimit(socket.id)
       const identity = unregisterSocketPlayer(socket.id)
       if (identity) {
         handlePlayerDisconnected(identity.roomCode, identity.playerId)

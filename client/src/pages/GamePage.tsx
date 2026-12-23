@@ -9,6 +9,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import { Alert } from '../components/Alert.tsx'
+import { DrawingCanvas } from '../components/DrawingCanvas.tsx'
 import { GameScoreboard } from '../components/GameScoreboard.tsx'
 import { WordChoicePanel } from '../components/WordChoicePanel.tsx'
 import { normalizeRoomCodeInput } from '../constants/room.ts'
@@ -509,21 +510,12 @@ export function GamePage() {
                   )}
 
                   {game.phase === 'drawing' && (
-                    <div className="w-full max-w-lg rounded-2xl border border-dashed border-slate-700 bg-slate-950/60 px-6 py-14 text-center">
-                      <Brush
-                        className="mx-auto mb-3 h-10 w-10 text-indigo-400"
-                        aria-hidden="true"
-                      />
-                      <h2 className="text-lg font-semibold text-white">
-                        {isDrawer
-                          ? 'You are the drawer for this turn'
-                          : `${game.currentDrawerUsername ?? 'Drawer'} is drawing`}
-                      </h2>
-                      <p className="mt-2 text-sm text-slate-400">
-                        Drawing canvas, live guessing, chat, and scoring will be
-                        connected here in the next phase.
-                      </p>
-                    </div>
+                    <DrawingCanvas
+                      roomCode={roomCode}
+                      canDraw={isDrawer && game.phase === 'drawing'}
+                      drawerUsername={game.currentDrawerUsername}
+                      turnKey={`${game.round}-${game.turnNumber}-${game.currentDrawerId ?? ''}`}
+                    />
                   )}
 
                   {game.phase === 'round_ended' && (

@@ -17,6 +17,13 @@ import type {
 import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { validateRoomCode } from '../utils/validation'
+import {
+  clearAllCanvases,
+  clearAllRateLimits,
+  clearCanvas,
+  deleteCanvas,
+  getCanvasState,
+} from './drawing.service'
 import type { SerializedRoom } from './room.service'
 import {
   getPlayerSocketIds,
@@ -223,6 +230,7 @@ function startCountdown(
 
 function applySelectedWord(game: InternalGameState, word: string): void {
   clearCountdownTimer(game)
+  clearCanvas(game.roomCode)
   game.selectedWord = word
   game.usedWords.add(word)
   game.wordOptions = []
@@ -246,6 +254,7 @@ function applySelectedWord(game: InternalGameState, word: string): void {
       totalTime: game.drawTime,
     }
     io.to(game.roomCode).emit('word:selected', selectedPayload)
+    io.to(game.roomCode).emit('draw:cleared', { roomCode: game.roomCode })
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
 
@@ -275,6 +284,7 @@ async function persistRoomFinished(roomCode: string): Promise<void> {
 
 function finishGame(game: InternalGameState): void {
   clearGameTimers(game)
+  deleteCanvas(game.roomCode)
   game.phase = 'game_ended'
   game.selectedWord = null
   game.wordOptions = []
@@ -328,6 +338,7 @@ function advanceTurnOrder(game: InternalGameState): void {
 
 function startTurn(game: InternalGameState): void {
   clearGameTimers(game)
+  clearCanvas(game.roomCode)
   game.phase = 'choosing_word'
   game.selectedWord = null
   game.lastRevealedWord = null
@@ -354,6 +365,7 @@ function startTurn(game: InternalGameState): void {
       totalTime: game.totalTime,
       players: clonePlayers(game.players),
     }
+    io.to(game.roomCode).emit('draw:cleared', { roomCode: game.roomCode })
     io.to(game.roomCode).emit('turn:started', turnPayload)
     io.to(game.roomCode).emit('game:state', toPublicState(game))
   }
@@ -482,6 +494,7 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
   }
 
   activeGames.set(room.code, game)
+  clearCanvas(room.code)
 
   const io = getIO()
   if (io) {
@@ -547,6 +560,32 @@ export function selectWordForTurn(
   return toPublicState(game)
 }
 
+export function assertCanDraw(rawRoomCode: string, playerId: string): void {
+  const roomCode = validateRoomCode(rawRoomCode)
+  const game = activeGames.get(roomCode)
+
+  if (!game) {
+    throw new AppError(404, 'No active game found for this room', 'GAME_NOT_FOUND')
+  }
+
+  if (game.phase !== 'drawing') {
+    throw new AppError(
+      409,
+      'Drawing is only allowed during an active drawing phase',
+      'INVALID_GAME_PHASE',
+    )
+  }
+
+  const currentDrawerId = getCurrentDrawerId(game)
+  if (!currentDrawerId || currentDrawerId !== playerId) {
+    throw new AppError(
+      403,
+      'Only the current drawer can draw or clear the canvas',
+      'NOT_CURRENT_DRAWER',
+    )
+  }
+}
+
 export function getPublicGameState(rawRoomCode: unknown): PublicGameState | null {
   const roomCode = validateRoomCode(rawRoomCode)
   const game = activeGames.get(roomCode)
@@ -569,6 +608,13 @@ export function syncGameStateForSocket(
   }
 
   io.to(socketId).emit('game:state', toPublicState(game))
+
+  if (playerId) {
+    io.to(socketId).emit('draw:state', {
+      roomCode: game.roomCode,
+      strokes: getCanvasState(game.roomCode),
+    })
+  }
 
   if (
     playerId &&
@@ -661,4 +707,6 @@ export function cleanupAllGames(): void {
     clearGameTimers(game)
   }
   activeGames.clear()
+  clearAllCanvases()
+  clearAllRateLimits()
 }
