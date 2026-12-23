@@ -1,0 +1,39 @@
+import http from 'http'
+import app from './app'
+import { connectDatabase, disconnectDatabase } from './config/database'
+import { env } from './config/env'
+import { initSocket } from './config/socket'
+import { logger } from './utils/logger'
+
+async function startServer(): Promise<void> {
+  const httpServer = http.createServer(app)
+  const io = initSocket(httpServer)
+
+  try {
+    await connectDatabase()
+  } catch (error) {
+    logger.error('Failed to connect to MongoDB', error)
+    process.exit(1)
+  }
+
+  httpServer.listen(env.port, () => {
+    logger.info(
+      `Server listening on http://localhost:${env.port} (${env.nodeEnv})`,
+    )
+  })
+
+  const shutdown = (signal: string): void => {
+    logger.info(`Received ${signal}. Shutting down gracefully...`)
+    io.close(() => {
+      httpServer.close(async () => {
+        await disconnectDatabase()
+        process.exit(0)
+      })
+    })
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+}
+
+void startServer()
