@@ -1,5 +1,6 @@
 import { Brush, Crown, Trophy, WifiOff } from 'lucide-react'
 import type { GamePlayerState } from '../types/index.ts'
+import { PlayerAvatar } from './PlayerAvatar.tsx'
 
 interface GameScoreboardProps {
   players: GamePlayerState[]
@@ -39,6 +40,19 @@ function sortAndRankPlayers(
   return ranked
 }
 
+function getRankBadgeClass(rank: number, topScore: number): string {
+  if (rank === 1 && topScore > 0) {
+    return 'bg-amber-300 text-amber-950 ring-2 ring-amber-200'
+  }
+  if (rank === 2 && topScore > 0) {
+    return 'bg-sky-200 text-sky-950 ring-2 ring-sky-100'
+  }
+  if (rank === 3 && topScore > 0) {
+    return 'bg-rose-200 text-rose-950 ring-2 ring-rose-100'
+  }
+  return 'bg-slate-100 text-slate-600'
+}
+
 export function GameScoreboard({
   players,
   currentDrawerId,
@@ -50,7 +64,7 @@ export function GameScoreboard({
   const topScore = rankedPlayers[0]?.player.score ?? 0
 
   return (
-    <ul className="space-y-2" aria-label="Players and scores">
+    <ul className="space-y-2.5" aria-label="Players and scores">
       {rankedPlayers.map(({ player, rank }) => {
         const isDrawer = player.playerId === currentDrawerId
         const isCurrent = player.playerId === currentPlayerId
@@ -60,66 +74,79 @@ export function GameScoreboard({
         return (
           <li
             key={player.playerId}
-            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${
+            className={`flex items-center justify-between gap-2.5 rounded-2xl border-2 px-3 py-2.5 transition ${
               isWinner
-                ? 'border-amber-500/50 bg-amber-500/10'
+                ? 'border-amber-400 bg-gradient-to-r from-amber-50 to-yellow-50 shadow-sm shadow-amber-100'
                 : isDrawer
-                  ? 'border-indigo-500/50 bg-indigo-500/10'
+                  ? 'border-violet-400 bg-violet-50 shadow-sm shadow-violet-100'
                   : isCurrent
-                    ? 'border-slate-700 bg-slate-800/70'
-                    : 'border-slate-800 bg-slate-950/60'
+                    ? 'border-sky-300 bg-sky-50'
+                    : 'border-slate-200/80 bg-white'
             }`}
           >
             <div className="flex min-w-0 items-center gap-2.5">
               <span
-                className={`w-6 text-center font-mono text-xs font-bold ${
-                  rank === 1 && players.length > 0 && topScore > 0
-                    ? 'text-amber-300'
-                    : 'text-slate-400'
-                }`}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${getRankBadgeClass(rank, topScore)}`}
               >
-                #{rank}
+                {rank}
               </span>
+              <PlayerAvatar
+                name={player.username}
+                seed={player.playerId}
+                size="sm"
+              />
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
                   <span
-                    className={`truncate text-sm font-medium ${
-                      player.connected ? 'text-white' : 'text-slate-400'
+                    className={`truncate text-sm font-bold ${
+                      player.connected || isGameEnded
+                        ? 'text-slate-800'
+                        : 'text-slate-400'
                     }`}
                   >
                     {player.username}
                   </span>
                   {isCurrent && (
-                    <span className="rounded bg-indigo-500/20 px-1 py-0.5 text-[10px] font-medium text-indigo-300">
+                    <span className="rounded-full bg-sky-200/80 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-900">
                       You
                     </span>
                   )}
                   {isWinner && (
                     <Trophy
-                      className="h-3.5 w-3.5 text-amber-300"
+                      className="h-3.5 w-3.5 text-amber-500"
                       aria-label="Winner"
                     />
                   )}
                   {player.isHost && (
                     <Crown
-                      className="h-3.5 w-3.5 text-amber-400"
+                      className="h-3.5 w-3.5 text-amber-500"
                       aria-label="Host"
                     />
                   )}
                   {isDrawer && (
                     <Brush
-                      className="h-3.5 w-3.5 text-indigo-400"
+                      className="h-3.5 w-3.5 text-violet-500"
                       aria-label="Current drawer"
                     />
                   )}
                   {!player.connected && (
                     <WifiOff
-                      className="h-3.5 w-3.5 text-rose-400"
+                      className="h-3.5 w-3.5 text-rose-500"
                       aria-label="Disconnected"
                     />
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p
+                  className={`whitespace-nowrap text-[11px] font-bold ${
+                    isWinner
+                      ? 'text-amber-700'
+                      : isDrawer
+                        ? 'text-violet-600'
+                        : !isGameEnded && !player.connected
+                          ? 'text-rose-500'
+                          : 'text-slate-500'
+                  }`}
+                >
                   {isWinner
                     ? 'Winner'
                     : isGameEnded
@@ -133,7 +160,7 @@ export function GameScoreboard({
               </div>
             </div>
 
-            <span className="shrink-0 font-mono text-sm font-bold text-emerald-300">
+            <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
               {player.score}
             </span>
           </li>

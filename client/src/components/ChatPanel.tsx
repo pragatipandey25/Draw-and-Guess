@@ -75,16 +75,16 @@ function getGuessStatusMessage(
     return 'Waiting for word selection...'
   }
   if (phase === 'round_ended') {
-    return 'Round complete — next turn soon.'
+    return 'Turn complete — next turn soon!'
   }
   if (phase === 'game_ended') {
-    return 'Game finished.'
+    return 'Game finished — chat history preserved above.'
   }
   if (isDrawer) {
-    return 'You are drawing — guessing disabled.'
+    return 'You are drawing — watch the guesses!'
   }
   if (hasGuessedCorrectly) {
-    return 'You guessed the word correctly!'
+    return 'Awesome! You guessed the word!'
   }
   return null
 }
@@ -399,18 +399,18 @@ export function ChatPanel({
   }
 
   return (
-    <aside className="flex h-[520px] flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl lg:h-full lg:min-h-[520px]">
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-slate-300">
-          <MessageSquare className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+    <aside className="party-card flex h-[520px] flex-col p-4 lg:h-full lg:min-h-[540px]">
+      <div className="mb-3 flex items-center justify-between gap-2 border-b-2 border-slate-100 pb-2.5">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide text-slate-700">
+          <MessageSquare className="h-4 w-4 text-sky-500" aria-hidden="true" />
           Chat &amp; Guesses
         </h2>
         {totalEligible > 0 && (phase === 'drawing' || phase === 'round_ended') && (
           <span
-            className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30"
+            className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800 ring-1 ring-emerald-300"
             aria-label={`${correctCount} of ${totalEligible} players guessed correctly`}
           >
-            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
             {correctCount}/{totalEligible}
           </span>
         )}
@@ -423,9 +423,12 @@ export function ChatPanel({
         aria-label="Room chat and guesses"
       >
         {feedItems.length === 0 ? (
-          <p className="py-10 text-center text-xs text-slate-500">
-            No messages or guesses yet.
-          </p>
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <MessageSquare className="mb-2 h-7 w-7 text-slate-300" aria-hidden="true" />
+            <p className="text-xs font-bold text-slate-400">
+              No messages or guesses yet!
+            </p>
+          </div>
         ) : (
           feedItems.map((item) => {
             if (item.kind === 'guess_correct') {
@@ -435,25 +438,25 @@ export function ChatPanel({
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200"
+                  className="flex items-center justify-between gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-100 px-3 py-2 text-xs text-emerald-900 shadow-sm shadow-emerald-100"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5 font-semibold">
+                  <div className="flex min-w-0 items-center gap-1.5 font-extrabold">
                     <Sparkles
-                      className="h-3.5 w-3.5 shrink-0 text-emerald-300"
+                      className="h-3.5 w-3.5 shrink-0 text-emerald-600"
                       aria-hidden="true"
                     />
                     <span className="truncate">
-                      {isOwn ? 'You' : item.data.username} guessed the word!
+                      {isOwn ? 'You' : item.data.username} guessed it!
                       {item.data.pointsAwarded !== undefined && (
-                        <span className="ml-1.5 font-mono text-emerald-300">
-                          +{item.data.pointsAwarded} pts
+                        <span className="ml-1.5 rounded-full bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                          +{item.data.pointsAwarded}
                         </span>
                       )}
                     </span>
                   </div>
                   <time
                     dateTime={item.timestamp}
-                    className="shrink-0 font-mono text-[10px] text-emerald-300/70"
+                    className="shrink-0 font-mono text-[10px] font-semibold text-emerald-700/80"
                   >
                     {formatMessageTime(item.timestamp)}
                   </time>
@@ -468,30 +471,32 @@ export function ChatPanel({
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
+                  className="rounded-2xl border-2 border-amber-200 bg-amber-50 px-3 py-2 text-xs"
                 >
                   <div className="mb-0.5 flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-semibold text-amber-200">
+                      <span className="truncate font-extrabold text-amber-900">
                         {item.data.username}
                         {isOwn && (
-                          <span className="ml-1 font-normal text-amber-300/80">
+                          <span className="ml-1 font-bold text-amber-600">
                             (You)
                           </span>
                         )}
                       </span>
-                      <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-300">
+                      <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-amber-900">
                         Guess
                       </span>
                     </div>
                     <time
                       dateTime={item.timestamp}
-                      className="shrink-0 font-mono text-[10px] text-amber-200/60"
+                      className="shrink-0 font-mono text-[10px] text-amber-700/70"
                     >
                       {formatMessageTime(item.timestamp)}
                     </time>
                   </div>
-                  <p className="break-words text-slate-100">{item.data.guess}</p>
+                  <p className="break-words font-semibold text-slate-800">
+                    {item.data.guess}
+                  </p>
                 </div>
               )
             }
@@ -502,33 +507,35 @@ export function ChatPanel({
             return (
               <div
                 key={item.id}
-                className={`rounded-xl border px-3 py-2 text-xs ${
+                className={`rounded-2xl border-2 px-3 py-2 text-xs ${
                   isOwn
-                    ? 'border-indigo-500/35 bg-indigo-500/10'
-                    : 'border-slate-800 bg-slate-950/60'
+                    ? 'border-sky-200 bg-sky-50'
+                    : 'border-slate-100 bg-slate-50'
                 }`}
               >
                 <div className="mb-0.5 flex items-center justify-between gap-2">
                   <span
-                    className={`truncate font-semibold ${
-                      isOwn ? 'text-indigo-300' : 'text-slate-200'
+                    className={`truncate font-extrabold ${
+                      isOwn ? 'text-sky-700' : 'text-slate-700'
                     }`}
                   >
                     {item.data.username}
                     {isOwn && (
-                      <span className="ml-1 font-normal text-indigo-400/80">
+                      <span className="ml-1 font-bold text-sky-500">
                         (You)
                       </span>
                     )}
                   </span>
                   <time
                     dateTime={item.timestamp}
-                    className="shrink-0 font-mono text-[10px] text-slate-500"
+                    className="shrink-0 font-mono text-[10px] text-slate-400"
                   >
                     {formatMessageTime(item.timestamp)}
                   </time>
                 </div>
-                <p className="break-words text-slate-100">{item.data.message}</p>
+                <p className="break-words font-medium text-slate-800">
+                  {item.data.message}
+                </p>
               </div>
             )
           })
@@ -536,23 +543,23 @@ export function ChatPanel({
         <div ref={bottomRef} />
       </div>
 
-      <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+      <div className="mt-3 space-y-3 border-t-2 border-slate-100 pt-3">
         <div>
-          <p className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-            <HelpCircle className="h-3 w-3" aria-hidden="true" />
+          <p className="mb-1.5 flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+            <HelpCircle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
             Guess the Word
           </p>
           {guessError && (
-            <p role="alert" className="mb-1.5 text-[11px] font-medium text-rose-400">
+            <p role="alert" className="mb-1.5 text-[11px] font-bold text-rose-600">
               {guessError}
             </p>
           )}
           {guessStatusMessage ? (
             <p
-              className={`rounded-xl border px-3 py-2 text-xs ${
+              className={`rounded-2xl border-2 px-3 py-2 text-xs font-bold ${
                 hasGuessedCorrectly
-                  ? 'border-emerald-500/35 bg-emerald-500/10 font-medium text-emerald-300'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
               }`}
             >
               {guessStatusMessage}
@@ -564,14 +571,14 @@ export function ChatPanel({
                 value={guessInput}
                 maxLength={MAX_GUESS_LENGTH}
                 disabled={!canSubmitGuess || isSubmittingGuess}
-                placeholder="Enter your guess..."
+                placeholder="Type your guess..."
                 aria-label="Word guess"
                 autoComplete="off"
                 onChange={(e) => {
                   setGuessInput(e.target.value)
                   if (guessError) setGuessError(null)
                 }}
-                className="min-w-0 flex-1 rounded-xl border border-amber-500/40 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none transition focus:border-amber-400 focus:ring-1 focus:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-w-0 flex-1 rounded-2xl border-2 border-amber-300 bg-amber-50/50 px-3 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-amber-400 focus:bg-white focus:ring-4 focus:ring-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
               />
               <button
                 type="submit"
@@ -581,7 +588,7 @@ export function ChatPanel({
                   guessInput.trim().length === 0
                 }
                 aria-label="Submit guess"
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-3d inline-flex h-9 shrink-0 items-center justify-center rounded-2xl border-b-3 border-amber-600 bg-amber-400 px-3.5 text-xs font-bold text-amber-950 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Guess
               </button>
@@ -589,12 +596,12 @@ export function ChatPanel({
           )}
         </div>
 
-        <div className="border-t border-slate-800/80 pt-2.5">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="border-t-2 border-slate-100 pt-2.5">
+          <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
             Room Chat
           </p>
           {chatError && (
-            <p role="alert" className="mb-1.5 text-[11px] font-medium text-rose-400">
+            <p role="alert" className="mb-1.5 text-[11px] font-bold text-rose-600">
               {chatError}
             </p>
           )}
@@ -607,7 +614,7 @@ export function ChatPanel({
               disabled={!canSendChat || isSendingChat}
               placeholder={
                 currentPlayerId
-                  ? 'Type a chat message...'
+                  ? 'Chat with players...'
                   : 'Join the room to chat'
               }
               aria-label="Chat message"
@@ -615,20 +622,20 @@ export function ChatPanel({
                 setChatInput(e.target.value)
                 if (chatError) setChatError(null)
               }}
-              className="min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-w-0 flex-1 rounded-2xl border-2 border-slate-200 bg-sky-50/50 px-3 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!canSendChat || isSendingChat || chatInput.trim().length === 0}
               aria-label="Send message"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-3d inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border-b-3 border-sky-700 bg-sky-500 text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
 
           {chatInput.length >= MAX_CHAT_MESSAGE_LENGTH - 30 && (
-            <p className="mt-1 text-right font-mono text-[10px] text-slate-400">
+            <p className="mt-1 text-right font-mono text-[10px] font-bold text-slate-400">
               {chatInput.length}/{MAX_CHAT_MESSAGE_LENGTH}
             </p>
           )}

@@ -15,6 +15,9 @@ interface CreateRoomFormProps {
   externalError?: string | null
 }
 
+const INPUT_CLASS =
+  'w-full rounded-2xl border-2 border-slate-200 bg-sky-50/50 px-3.5 py-2.5 text-sm font-bold text-slate-800 outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100'
+
 export function CreateRoomForm({
   username,
   onSubmit,
@@ -73,17 +76,18 @@ export function CreateRoomForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-400">
+        <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-500">
           Room Visibility
         </span>
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setSettings((prev) => ({ ...prev, isPrivate: false }))}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+            aria-pressed={!settings.isPrivate}
+            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-sm font-bold ${
               !settings.isPrivate
-                ? 'border-indigo-500 bg-indigo-500/15 text-white'
-                : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                ? 'border-sky-400 bg-sky-100 text-sky-900 shadow-[0_3px_0_0_#38bdf8]'
+                : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
             }`}
           >
             <Globe className="h-4 w-4" aria-hidden="true" />
@@ -92,10 +96,11 @@ export function CreateRoomForm({
           <button
             type="button"
             onClick={() => setSettings((prev) => ({ ...prev, isPrivate: true }))}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+            aria-pressed={settings.isPrivate}
+            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-sm font-bold ${
               settings.isPrivate
-                ? 'border-indigo-500 bg-indigo-500/15 text-white'
-                : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                ? 'border-violet-400 bg-violet-100 text-violet-900 shadow-[0_3px_0_0_#a78bfa]'
+                : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
             }`}
           >
             <Lock className="h-4 w-4" aria-hidden="true" />
@@ -106,7 +111,7 @@ export function CreateRoomForm({
 
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-300">
+          <span className="mb-1.5 block text-xs font-bold text-slate-600">
             Max Players ({ROOM_LIMITS.maxPlayers.min}–{ROOM_LIMITS.maxPlayers.max})
           </span>
           <input
@@ -115,12 +120,12 @@ export function CreateRoomForm({
             max={ROOM_LIMITS.maxPlayers.max}
             value={settings.maxPlayers}
             onChange={(e) => handleNumberChange('maxPlayers', e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            className={INPUT_CLASS}
           />
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-300">
+          <span className="mb-1.5 block text-xs font-bold text-slate-600">
             Rounds ({ROOM_LIMITS.rounds.min}–{ROOM_LIMITS.rounds.max})
           </span>
           <input
@@ -129,13 +134,13 @@ export function CreateRoomForm({
             max={ROOM_LIMITS.rounds.max}
             value={settings.rounds}
             onChange={(e) => handleNumberChange('rounds', e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            className={INPUT_CLASS}
           />
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-300">
-            Draw Time (sec, {ROOM_LIMITS.drawTime.min}–{ROOM_LIMITS.drawTime.max})
+          <span className="mb-1.5 block text-xs font-bold text-slate-600">
+            Draw Time (s, {ROOM_LIMITS.drawTime.min}–{ROOM_LIMITS.drawTime.max})
           </span>
           <input
             type="number"
@@ -143,12 +148,12 @@ export function CreateRoomForm({
             max={ROOM_LIMITS.drawTime.max}
             value={settings.drawTime}
             onChange={(e) => handleNumberChange('drawTime', e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            className={INPUT_CLASS}
           />
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-300">
+          <span className="mb-1.5 block text-xs font-bold text-slate-600">
             Word Count ({ROOM_LIMITS.wordCount.min}–{ROOM_LIMITS.wordCount.max})
           </span>
           <input
@@ -157,7 +162,7 @@ export function CreateRoomForm({
             max={ROOM_LIMITS.wordCount.max}
             value={settings.wordCount}
             onChange={(e) => handleNumberChange('wordCount', e.target.value)}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+            className={INPUT_CLASS}
           />
         </label>
       </div>
@@ -167,16 +172,16 @@ export function CreateRoomForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-sky-500 px-5 py-3 text-base font-bold text-white shadow-md shadow-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSubmitting ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             Creating Room...
           </>
         ) : (
           <>
-            <PlusCircle className="h-4 w-4" aria-hidden="true" />
+            <PlusCircle className="h-5 w-5" aria-hidden="true" />
             Create Room
           </>
         )}

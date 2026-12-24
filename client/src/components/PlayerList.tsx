@@ -1,5 +1,6 @@
 import { CheckCircle2, Clock3, Crown } from 'lucide-react'
 import type { RoomPlayer } from '../types/index.ts'
+import { PlayerAvatar } from './PlayerAvatar.tsx'
 
 interface PlayerListProps {
   players: RoomPlayer[]
@@ -13,7 +14,7 @@ export function PlayerList({
   currentPlayerId,
 }: PlayerListProps) {
   return (
-    <ul className="space-y-2.5" aria-label="Players in room">
+    <ul className="grid gap-3 sm:grid-cols-2" aria-label="Players in room">
       {players.map((player) => {
         const isHost = player.playerId === hostPlayerId
         const isCurrent = player.playerId === currentPlayerId
@@ -21,46 +22,50 @@ export function PlayerList({
         return (
           <li
             key={player.playerId}
-            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+            className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 transition ${
               isCurrent
-                ? 'border-indigo-500/50 bg-indigo-500/10'
-                : 'border-slate-800 bg-slate-950/60'
+                ? 'border-sky-300 bg-sky-50 shadow-sm shadow-sky-100'
+                : player.isReady
+                  ? 'border-emerald-200 bg-emerald-50/50'
+                  : 'border-slate-200 bg-white'
             }`}
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-sm font-semibold text-white">
-                {player.username.slice(0, 1).toUpperCase()}
-              </div>
+              <PlayerAvatar
+                name={player.username}
+                seed={player.playerId}
+                size="md"
+              />
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-medium text-white">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate font-bold text-slate-800">
                     {player.username}
                   </span>
                   {isCurrent && (
-                    <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[11px] font-medium text-indigo-300">
+                    <span className="rounded-full bg-sky-200/80 px-2 py-0.5 text-[10px] font-extrabold text-sky-900">
                       You
                     </span>
                   )}
-                  {isHost && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 ring-1 ring-amber-500/30">
-                      <Crown className="h-3 w-3" aria-hidden="true" />
-                      Host
-                    </span>
-                  )}
                 </div>
+                {isHost && (
+                  <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 ring-1 ring-amber-300">
+                    <Crown className="h-3 w-3" aria-hidden="true" />
+                    Host
+                  </span>
+                )}
               </div>
             </div>
 
             <span
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
                 player.isReady
-                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                  : 'bg-slate-800 text-slate-300 ring-1 ring-slate-700'
+                  ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300'
+                  : 'bg-slate-100 text-slate-500 ring-1 ring-slate-200'
               }`}
             >
               {player.isReady ? (
                 <>
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                   Ready
                 </>
               ) : (

@@ -15,41 +15,48 @@ export function RoomSettingsSummary({
       label: 'Visibility',
       value: settings.isPrivate ? 'Private' : 'Public',
       icon: settings.isPrivate ? Lock : Globe,
+      style: 'border-violet-200 bg-violet-50 text-violet-700',
     },
     {
       label: 'Players',
       value: `${playerCount} / ${settings.maxPlayers}`,
       icon: Users,
+      style: 'border-sky-200 bg-sky-50 text-sky-700',
     },
     {
       label: 'Rounds',
       value: String(settings.rounds),
       icon: ListOrdered,
+      style: 'border-amber-200 bg-amber-50 text-amber-700',
     },
     {
       label: 'Draw Time',
       value: `${settings.drawTime}s`,
       icon: Clock,
+      style: 'border-rose-200 bg-rose-50 text-rose-600',
     },
     {
       label: 'Word Choices',
       value: String(settings.wordCount),
       icon: Hash,
+      style: 'border-emerald-200 bg-emerald-50 text-emerald-700',
     },
   ]
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      {items.map(({ label, value, icon: Icon }) => (
+      {items.map(({ label, value, icon: Icon, style }, index) => (
         <div
           key={label}
-          className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"
+          className={`rounded-2xl border-2 px-3.5 py-2.5 ${style} ${
+            index === items.length - 1 ? 'col-span-2 sm:col-span-1' : ''
+          }`}
         >
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-400">
-            <Icon className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
+          <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-bold opacity-80">
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{label}</span>
           </div>
-          <p className="text-sm font-semibold text-white">{value}</p>
+          <p className="font-display text-base font-bold text-slate-800">{value}</p>
         </div>
       ))}
     </div>

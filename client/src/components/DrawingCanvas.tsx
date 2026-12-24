@@ -349,7 +349,7 @@ export function DrawingCanvas({
 
   return (
     <div className="w-full space-y-3">
-      <div className="relative overflow-hidden rounded-2xl border border-slate-700 bg-white shadow-inner">
+      <div className="relative overflow-hidden rounded-2xl border-3 border-sky-200 bg-white shadow-md shadow-sky-100">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -371,30 +371,33 @@ export function DrawingCanvas({
         />
 
         {!canDraw && (
-          <div className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-medium text-slate-100 backdrop-blur-sm">
-            <Eye className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
-            Viewing {drawerUsername ?? 'drawer'}
+          <div className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full border-2 border-white bg-violet-500/95 px-3 py-1 text-xs font-bold text-white shadow-md">
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            Watching {drawerUsername ?? 'drawer'}
           </div>
         )}
       </div>
 
       {drawError && (
-        <p role="alert" className="text-xs font-medium text-rose-400">
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+        >
           {drawError}
         </p>
       )}
 
       {canDraw ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-sky-50 via-violet-50 to-amber-50 p-2.5 shadow-sm sm:gap-3 sm:p-3">
+          <div className="order-1 flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setTool('pencil')}
               aria-pressed={tool === 'pencil'}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`btn-3d inline-flex items-center gap-1.5 rounded-xl border-b-3 px-3 py-1.5 text-xs font-bold ${
                 tool === 'pencil'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  ? 'border-sky-700 bg-sky-500 text-white'
+                  : 'border-slate-300 bg-white text-slate-600 hover:text-slate-900'
               }`}
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -404,10 +407,10 @@ export function DrawingCanvas({
               type="button"
               onClick={() => setTool('eraser')}
               aria-pressed={tool === 'eraser'}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`btn-3d inline-flex items-center gap-1.5 rounded-xl border-b-3 px-3 py-1.5 text-xs font-bold ${
                 tool === 'eraser'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  ? 'border-violet-700 bg-violet-500 text-white'
+                  : 'border-slate-300 bg-white text-slate-600 hover:text-slate-900'
               }`}
             >
               <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
@@ -416,7 +419,7 @@ export function DrawingCanvas({
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-1.5"
+            className="order-3 flex w-full flex-wrap items-center gap-1.5 sm:order-2 sm:w-auto"
             aria-label="Color palette"
           >
             {DRAW_COLOR_PALETTE.map((swatch) => {
@@ -431,20 +434,38 @@ export function DrawingCanvas({
                   }}
                   aria-label={`Select color ${swatch}`}
                   aria-pressed={selected}
-                  className={`h-6 w-6 rounded-full border-2 transition ${
+                  className={`h-7 w-7 rounded-full border-2 shadow-sm transition ${
                     selected
-                      ? 'scale-110 border-white ring-2 ring-indigo-500'
-                      : 'border-slate-700 hover:scale-105'
+                      ? 'scale-115 border-slate-800 ring-2 ring-white'
+                      : 'border-white hover:scale-110'
                   }`}
                   style={{ backgroundColor: swatch }}
                 />
               )
             })}
             <label
-              className="flex h-6 w-6 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 border-slate-700"
+              className={`relative flex h-7 w-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 shadow-sm transition hover:scale-110 ${
+                tool === 'pencil' &&
+                !(DRAW_COLOR_PALETTE as readonly string[]).includes(color)
+                  ? 'scale-115 border-slate-800 ring-2 ring-white'
+                  : 'border-white ring-1 ring-slate-200'
+              }`}
+              style={{
+                background:
+                  tool === 'pencil' &&
+                  !(DRAW_COLOR_PALETTE as readonly string[]).includes(color)
+                    ? color
+                    : 'conic-gradient(from 0deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+              }}
               title="Custom color"
             >
               <span className="sr-only">Custom color picker</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white/90 text-[10px] font-black leading-none text-slate-700 shadow-xs"
+              >
+                +
+              </span>
               <input
                 type="color"
                 value={color}
@@ -452,12 +473,12 @@ export function DrawingCanvas({
                   setColor(e.target.value.toUpperCase())
                   setTool('pencil')
                 }}
-                className="h-9 w-9 cursor-pointer border-0 bg-transparent p-0"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               />
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="order-4 flex w-full flex-wrap items-center justify-between gap-2 sm:order-3 sm:w-auto sm:justify-start">
             <div className="flex items-center gap-1">
               {BRUSH_SIZE_PRESETS.map((size) => (
                 <button
@@ -466,15 +487,16 @@ export function DrawingCanvas({
                   onClick={() => setBrushSize(size)}
                   aria-label={`Brush size ${size}px`}
                   aria-pressed={brushSize === size}
-                  className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl border-2 transition ${
                     brushSize === size
-                      ? 'border-indigo-500 bg-indigo-500/20'
-                      : 'border-slate-800 bg-slate-900 hover:border-slate-700'
+                      ? 'border-sky-500 bg-sky-100 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-sky-300'
                   }`}
                 >
                   <span
-                    className="block rounded-full bg-white"
+                    className="block rounded-full"
                     style={{
+                      backgroundColor: tool === 'eraser' ? '#94a3b8' : color,
                       width: `${Math.max(4, Math.min(18, size))}px`,
                       height: `${Math.max(4, Math.min(18, size))}px`,
                     }}
@@ -482,7 +504,7 @@ export function DrawingCanvas({
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-1.5 text-xs text-slate-400">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
               <span className="sr-only">Brush size slider</span>
               <input
                 type="range"
@@ -490,9 +512,9 @@ export function DrawingCanvas({
                 max={MAX_BRUSH_SIZE}
                 value={brushSize}
                 onChange={(e) => setBrushSize(Number(e.target.value))}
-                className="w-20 accent-indigo-500"
+                className="w-20 accent-sky-500"
               />
-              <span className="w-7 font-mono text-[11px] text-slate-300">
+              <span className="w-8 font-mono text-[11px] font-bold text-slate-700">
                 {brushSize}px
               </span>
             </label>
@@ -501,16 +523,15 @@ export function DrawingCanvas({
           <button
             type="button"
             onClick={handleClearCanvas}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
+            className="btn-3d order-2 inline-flex items-center gap-1.5 rounded-xl border-b-3 border-rose-600 bg-rose-400 px-3 py-1.5 text-xs font-bold text-white shadow-sm sm:order-4"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Clear
           </button>
         </div>
       ) : (
-        <p className="text-center text-xs text-slate-400">
-          {drawerUsername ?? 'The drawer'} is drawing. You will be able to draw
-          on your turn.
+        <p className="rounded-xl bg-violet-50 px-3 py-2 text-center text-xs font-bold text-violet-700 ring-1 ring-violet-200">
+          {drawerUsername ?? 'The drawer'} is sketching — guess the word before time runs out!
         </p>
       )}
     </div>

@@ -54,7 +54,7 @@ export function JoinRoomForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <label className="block">
-        <span className="mb-1.5 block text-xs font-medium text-slate-300">
+        <span className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-500">
           Room Code
         </span>
         <input
@@ -68,7 +68,7 @@ export function JoinRoomForm({
             setCode(normalizeRoomCodeInput(e.target.value))
             setLocalError(null)
           }}
-          className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-center font-mono text-lg font-semibold uppercase tracking-[0.28em] text-white placeholder:text-slate-600 outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 read-only:opacity-80"
+          className="w-full rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 px-4 py-3 text-center font-mono text-2xl font-bold uppercase tracking-[0.3em] text-slate-800 placeholder:text-slate-300 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100 read-only:opacity-85"
         />
       </label>
 
@@ -77,16 +77,16 @@ export function JoinRoomForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+        className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-700 bg-emerald-500 px-5 py-3 text-base font-bold text-white shadow-md shadow-emerald-200 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSubmitting ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             Joining Room...
           </>
         ) : (
           <>
-            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <LogIn className="h-5 w-5" aria-hidden="true" />
             Join Room
           </>
         )}

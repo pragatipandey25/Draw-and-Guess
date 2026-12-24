@@ -11,8 +11,10 @@ import {
   Play,
   RefreshCw,
   User,
+  Users,
 } from 'lucide-react'
 import { Alert } from '../components/Alert.tsx'
+import { BrandLogo } from '../components/BrandLogo.tsx'
 import { JoinRoomForm } from '../components/JoinRoomForm.tsx'
 import { PlayerList } from '../components/PlayerList.tsx'
 import { RoomSettingsSummary } from '../components/RoomSettingsSummary.tsx'
@@ -271,25 +273,30 @@ export function LobbyPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 sm:py-12">
-      <div className="mx-auto w-full max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-700 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Home
-          </Link>
+    <main className="min-h-screen px-4 py-6 text-slate-800 sm:px-6 sm:py-10">
+      <div className="mx-auto w-full max-w-5xl space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/"
+              className="btn-3d party-pill inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold text-slate-700 hover:text-slate-900"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Home
+            </Link>
+            <div className="hidden sm:block">
+              <BrandLogo size="sm" />
+            </div>
+          </div>
 
           <button
             type="button"
             onClick={() => void fetchRoom()}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:border-slate-700 hover:text-white disabled:opacity-50"
+            className="btn-3d party-pill inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold text-slate-700 hover:text-slate-900 disabled:opacity-50"
           >
             <RefreshCw
-              className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+              className={`h-4 w-4 text-sky-500 ${isLoading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
             Refresh
@@ -297,18 +304,20 @@ export function LobbyPage() {
         </div>
 
         {isLoading && !room && (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/70 py-16 text-slate-300">
-            <Loader2 className="mb-3 h-7 w-7 animate-spin text-indigo-400" />
-            <p className="text-sm">Loading room lobby...</p>
+          <div className="party-card flex flex-col items-center justify-center py-16 text-slate-600">
+            <Loader2 className="mb-3 h-8 w-8 animate-spin text-sky-500" />
+            <p className="font-display text-base font-semibold">
+              Loading room lobby...
+            </p>
           </div>
         )}
 
         {!isLoading && loadError && (
-          <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+          <div className="party-card space-y-4 p-6">
             <Alert variant="error" message={loadError} />
             <Link
               to="/"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500"
+              className="btn-3d inline-flex items-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-sky-500 px-5 py-2.5 text-sm font-bold text-white"
             >
               Return Home
             </Link>
@@ -317,64 +326,69 @@ export function LobbyPage() {
 
         {room && (
           <>
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                    Room Code
-                  </span>
-                  <div className="mt-1 flex items-center gap-3">
-                    <h1 className="font-mono text-3xl font-bold tracking-[0.22em] text-white sm:text-4xl">
-                      {room.code}
-                    </h1>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyCode()}
-                      aria-label="Copy room code"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700 hover:text-white"
-                    >
-                      {copied ? (
-                        <>
-                          <Check
-                            className="h-3.5 w-3.5 text-emerald-400"
-                            aria-hidden="true"
-                          />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                          Copy
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      room.status === 'started'
-                        ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                        : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                    }`}
-                  >
-                    {room.status === 'started'
-                      ? 'Game Started'
-                      : room.status === 'finished'
-                        ? 'Game Finished'
-                        : 'Waiting for Players'}
-                  </span>
-                  {isHost && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30">
-                      <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                      You are the Host
+            <section className="party-card overflow-hidden">
+              <div className="bg-gradient-to-r from-sky-100 via-violet-100 to-rose-100 px-6 py-5">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <span className="text-xs font-extrabold uppercase tracking-widest text-violet-700">
+                      Share This Room Code
                     </span>
-                  )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                      <h1 className="rounded-2xl border-2 border-white bg-white/95 px-4 py-1.5 font-mono text-3xl font-bold tracking-[0.24em] text-slate-800 shadow-sm sm:text-4xl">
+                        {room.code}
+                      </h1>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyCode()}
+                        aria-label="Copy room code"
+                        className={`btn-3d inline-flex items-center gap-1.5 rounded-2xl border-b-4 px-4 py-2.5 text-sm font-bold text-white shadow-sm ${
+                          copied
+                            ? 'border-emerald-700 bg-emerald-500'
+                            : 'border-violet-700 bg-violet-500'
+                        }`}
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-4 w-4" aria-hidden="true" />
+                            Copy Code
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold ring-2 ${
+                        room.status === 'started'
+                          ? 'bg-emerald-100 text-emerald-800 ring-emerald-300'
+                          : room.status === 'finished'
+                            ? 'bg-violet-100 text-violet-800 ring-violet-300'
+                            : 'bg-amber-100 text-amber-800 ring-amber-300'
+                      }`}
+                    >
+                      {room.status === 'started'
+                        ? 'Game Started'
+                        : room.status === 'finished'
+                          ? 'Game Finished'
+                          : 'Waiting for Players'}
+                    </span>
+                    {isHost && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-amber-950 ring-2 ring-white">
+                        <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                        You are the Host
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-6">
+              <div className="p-5 sm:p-6">
                 <RoomSettingsSummary
                   settings={room.settings}
                   playerCount={room.players.length}
@@ -392,11 +406,11 @@ export function LobbyPage() {
             )}
 
             {room.status === 'finished' && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
-                <span>This game has already finished.</span>
+              <div className="party-card flex flex-wrap items-center justify-between gap-3 border-violet-300 bg-violet-50 px-5 py-4 text-sm font-bold text-violet-900">
+                <span>This game has already finished!</span>
                 <Link
                   to={`/room/${room.code}/game`}
-                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                  className="btn-3d rounded-2xl border-b-4 border-violet-700 bg-violet-500 px-4 py-2 text-xs font-bold text-white"
                 >
                   View Final Leaderboard
                 </Link>
@@ -404,12 +418,13 @@ export function LobbyPage() {
             )}
 
             <div className="grid gap-6 lg:grid-cols-3">
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl lg:col-span-2">
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold text-white">
+              <section className="party-card p-6 lg:col-span-2">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-xl font-bold text-slate-800">
+                    <Users className="h-5 w-5 text-sky-500" aria-hidden="true" />
                     Players ({room.players.length}/{room.settings.maxPlayers})
                   </h2>
-                  <span className="text-xs font-medium text-slate-400">
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
                     {readyCount} of {room.players.length} ready
                   </span>
                 </div>
@@ -421,9 +436,9 @@ export function LobbyPage() {
                 />
               </section>
 
-              <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl">
-                <h2 className="mb-4 text-lg font-semibold text-white">
-                  Lobby Actions
+              <aside className="party-card p-6">
+                <h2 className="mb-4 text-xl font-bold text-slate-800">
+                  Lobby Controls
                 </h2>
 
                 {currentPlayer ? (
@@ -432,10 +447,10 @@ export function LobbyPage() {
                       type="button"
                       onClick={() => void handleToggleReady()}
                       disabled={isTogglingReady || room.status !== 'waiting'}
-                      className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                      className={`btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60 ${
                         currentPlayer.isReady
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                          : 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
+                          ? 'border-emerald-700 bg-emerald-500 text-white'
+                          : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       {isTogglingReady ? (
@@ -444,42 +459,42 @@ export function LobbyPage() {
                           aria-hidden="true"
                         />
                       ) : currentPlayer.isReady ? (
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                       ) : (
-                        <Circle className="h-4 w-4" aria-hidden="true" />
+                        <Circle className="h-5 w-5" aria-hidden="true" />
                       )}
                       {currentPlayer.isReady
-                        ? 'Ready — Click to Unready'
+                        ? 'Ready! Click to Unready'
                         : 'Mark as Ready'}
                     </button>
 
                     {isHost ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <button
                           type="button"
                           onClick={() => void handleStartGame()}
                           disabled={!canStartGame || isStarting}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-gradient-to-r from-sky-500 to-violet-500 px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {isStarting ? (
                             <>
                               <Loader2
-                                className="h-4 w-4 animate-spin"
+                                className="h-5 w-5 animate-spin"
                                 aria-hidden="true"
                               />
                               Starting...
                             </>
                           ) : (
                             <>
-                              <Play className="h-4 w-4" aria-hidden="true" />
+                              <Play className="h-5 w-5 fill-current" aria-hidden="true" />
                               Start Game
                             </>
                           )}
                         </button>
                         {room.status === 'waiting' &&
                           room.players.length < 2 && (
-                            <p className="text-center text-xs text-slate-400">
-                              Waiting for at least 2 players to start.
+                            <p className="rounded-xl bg-amber-50 px-3 py-2 text-center text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                              Waiting for at least 2 players to start!
                             </p>
                           )}
                       </div>
@@ -494,12 +509,12 @@ export function LobbyPage() {
                   </div>
                 ) : room.status === 'waiting' ? (
                   <div className="space-y-4">
-                    <p className="text-xs text-slate-400">
-                      Enter a username to join this lobby directly.
+                    <p className="text-xs font-semibold text-slate-600">
+                      Enter a nickname to join this lobby directly!
                     </p>
                     <label className="block">
-                      <span className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                        <User className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                        <User className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
                         Username
                       </span>
                       <input
@@ -511,7 +526,7 @@ export function LobbyPage() {
                           setInlineUsername(e.target.value)
                           saveUsername(e.target.value)
                         }}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                        className="w-full rounded-2xl border-2 border-violet-200 bg-violet-50/50 px-3.5 py-2.5 text-sm font-bold text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100"
                       />
                     </label>
                     <JoinRoomForm
