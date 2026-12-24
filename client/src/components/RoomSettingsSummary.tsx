@@ -1,4 +1,12 @@
-import { Clock, Globe, Hash, ListOrdered, Lock, Users } from 'lucide-react'
+import {
+  Clock,
+  Globe,
+  Hash,
+  Lightbulb,
+  ListOrdered,
+  Lock,
+  Users,
+} from 'lucide-react'
 import type { RoomSettings } from '../types/index.ts'
 
 interface RoomSettingsSummaryProps {
@@ -41,16 +49,22 @@ export function RoomSettingsSummary({
       icon: Hash,
       style: 'border-emerald-200 bg-emerald-50 text-emerald-700',
     },
+    {
+      label: 'Hints',
+      value: settings.progressiveHints ? 'On' : 'Off',
+      icon: Lightbulb,
+      style: settings.progressiveHints
+        ? 'border-amber-300 bg-amber-100/80 text-amber-800'
+        : 'border-slate-200 bg-slate-50 text-slate-500',
+    },
   ]
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      {items.map(({ label, value, icon: Icon, style }, index) => (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {items.map(({ label, value, icon: Icon, style }) => (
         <div
           key={label}
-          className={`rounded-2xl border-2 px-3.5 py-2.5 ${style} ${
-            index === items.length - 1 ? 'col-span-2 sm:col-span-1' : ''
-          }`}
+          className={`rounded-2xl border-2 px-3.5 py-2.5 ${style}`}
         >
           <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-bold opacity-80">
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />

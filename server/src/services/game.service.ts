@@ -1,12 +1,18 @@
 import crypto from 'crypto'
 import mongoose from 'mongoose'
 import { getIO } from '../config/socket'
-import { maskWord, pickWordOptions } from '../data/words'
+import {
+  buildHintSchedule,
+  getRevealableIndices,
+  maskWord,
+  pickWordOptions,
+} from '../data/words'
 import { RoomModel } from '../models/room.model'
 import type {
   GameEndedPayload,
   GamePhase,
   GamePlayerState,
+  HintUpdatedPayload,
   PublicGameState,
   RoundEndedPayload,
   RoundEndReason,
@@ -31,6 +37,7 @@ import {
   deleteChatHistory,
 } from './chat.service'
 import {
+  canUndoCanvas,
   clearAllCanvases,
   clearAllRateLimits,
   clearCanvas,
@@ -74,10 +81,14 @@ interface InternalGameState {
   turnIndex: number
   drawTime: number
   wordCount: number
+  progressiveHints: boolean
   players: GamePlayerState[]
   usedWords: Set<string>
   wordOptions: string[]
   selectedWord: string | null
+  revealedHintIndices: Set<number>
+  hintScheduleElapsed: number[]
+  currentWordHint: string | null
   correctGuessers: Set<string>
   turnPointsAwarded: Map<string, number>
   turnCorrectGuessers: TurnCorrectGuesserSummary[]
@@ -288,7 +299,9 @@ function toPublicState(game: InternalGameState): PublicGameState {
     currentDrawerId: drawerId,
     currentDrawerUsername: drawer?.username ?? null,
     wordLength: hasSelectedWord && game.selectedWord ? game.selectedWord.length : null,
-    wordHint: hasSelectedWord && game.selectedWord ? maskWord(game.selectedWord) : null,
+    wordHint: hasSelectedWord && game.selectedWord
+      ? (game.currentWordHint ?? maskWord(game.selectedWord))
+      : null,
     correctGuesserIds: guessStats.correctGuesserIds,
     correctGuessCount: guessStats.correctGuessCount,
     totalEligibleGuessers: guessStats.totalEligibleGuessers,
@@ -296,6 +309,7 @@ function toPublicState(game: InternalGameState): PublicGameState {
     totalTime: game.totalTime,
     drawTime: game.drawTime,
     wordCount: game.wordCount,
+    progressiveHints: game.progressiveHints,
     players: clonePlayers(game.players),
     lastRevealedWord: game.lastRevealedWord,
     lastRoundEndReason: game.lastRoundEndReason,
@@ -352,6 +366,67 @@ function emitWordOptionsToSocket(
   io.to(socketId).emit('word:options', payload)
 }
 
+function resetHintState(game: InternalGameState): void {
+  game.revealedHintIndices.clear()
+  game.hintScheduleElapsed = []
+  game.currentWordHint = null
+}
+
+function revealNextHintIfDue(game: InternalGameState, token: number): void {
+  if (
+    !game.progressiveHints ||
+    game.isFinished ||
+    game.turnEnding ||
+    game.phase !== 'drawing' ||
+    !game.selectedWord ||
+    game.turnToken !== token ||
+    game.timeRemaining <= 0 ||
+    game.hintScheduleElapsed.length === 0
+  ) {
+    return
+  }
+
+  const elapsed = game.totalTime - game.timeRemaining
+  const scheduleIndex = game.hintScheduleElapsed.findIndex((t) => elapsed >= t)
+  if (scheduleIndex === -1) {
+    return
+  }
+
+  // Consume all passed milestones up to this tick so each fires at most once.
+  game.hintScheduleElapsed.splice(0, scheduleIndex + 1)
+
+  const revealable = getRevealableIndices(game.selectedWord)
+  const unrevealed = revealable.filter(
+    (index) => !game.revealedHintIndices.has(index),
+  )
+  // Always keep at least one letter hidden so hints never expose the full word.
+  if (unrevealed.length <= 1) {
+    game.hintScheduleElapsed = []
+    return
+  }
+
+  const chosenIndex = unrevealed[crypto.randomInt(0, unrevealed.length)]
+  if (chosenIndex === undefined) {
+    return
+  }
+
+  game.revealedHintIndices.add(chosenIndex)
+  game.currentWordHint = maskWord(game.selectedWord, game.revealedHintIndices)
+
+  const io = getIO()
+  if (io) {
+    const hintPayload: HintUpdatedPayload = {
+      roomCode: game.roomCode,
+      round: game.round,
+      wordLength: game.selectedWord.length,
+      wordHint: game.currentWordHint,
+      hintsRevealed: game.revealedHintIndices.size,
+    }
+    io.to(game.roomCode).emit('hint:updated', hintPayload)
+    io.to(game.roomCode).emit('game:state', toPublicState(game))
+  }
+}
+
 function startCountdown(
   game: InternalGameState,
   durationSeconds: number,
@@ -390,7 +465,10 @@ function startCountdown(
       if (!game.isFinished && game.turnToken === token) {
         onExpire()
       }
+      return
     }
+
+    revealNextHintIfDue(game, token)
   }, 1000)
 }
 
@@ -408,7 +486,7 @@ function emitWordSelectedEvents(game: InternalGameState, word: string): void {
     drawerId,
     drawerUsername: drawer?.username ?? 'Unknown',
     wordLength: word.length,
-    wordHint: maskWord(word),
+    wordHint: game.currentWordHint ?? maskWord(word),
     timeRemaining: game.timeRemaining,
     totalTime: game.totalTime,
   }
@@ -445,10 +523,15 @@ function applySelectedWord(game: InternalGameState, word: string): void {
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
   resetTurnTracking(game)
+  resetHintState(game)
   game.selectedWord = word
   game.usedWords.add(word)
   game.wordOptions = []
   game.phase = 'drawing'
+  game.currentWordHint = maskWord(word)
+  game.hintScheduleElapsed = game.progressiveHints
+    ? buildHintSchedule(word, game.drawTime)
+    : []
   game.timeRemaining = game.drawTime
   game.totalTime = game.drawTime
 
@@ -491,6 +574,7 @@ function finishGame(game: InternalGameState): void {
   deleteCanvas(game.roomCode)
   deleteChatHistory(game.roomCode)
   clearGuessHistory(game.roomCode)
+  resetHintState(game)
   game.correctGuessers.clear()
   game.turnEnding = true
   game.phase = 'game_ended'
@@ -583,6 +667,7 @@ function startTurn(game: InternalGameState): void {
   clearCanvas(game.roomCode)
   clearGuessHistory(game.roomCode)
   resetTurnTracking(game)
+  resetHintState(game)
   game.lastCorrectGuessers = []
   game.lastTurnPointsAwarded = []
   game.phase = 'choosing_word'
@@ -669,6 +754,7 @@ export function endCurrentTurn(
     ...entry,
   }))
   game.lastTurnPointsAwarded = buildTurnPointsSummary(game)
+  resetHintState(game)
   game.selectedWord = null
   game.wordOptions = []
   game.timeRemaining = isGameOver ? 0 : GAME_TIMINGS.roundTransitionSeconds
@@ -759,10 +845,14 @@ export function initializeGameForRoom(room: SerializedRoom): PublicGameState {
     turnIndex: 0,
     drawTime: room.settings.drawTime,
     wordCount: room.settings.wordCount,
+    progressiveHints: Boolean(room.settings.progressiveHints),
     players,
     usedWords: new Set<string>(),
     wordOptions: [],
     selectedWord: null,
+    revealedHintIndices: new Set<number>(),
+    hintScheduleElapsed: [],
+    currentWordHint: null,
     correctGuessers: new Set<string>(),
     turnPointsAwarded: new Map<string, number>(),
     turnCorrectGuessers: [],
@@ -1062,6 +1152,7 @@ export function syncGameStateForSocket(
     io.to(socketId).emit('draw:state', {
       roomCode: game.roomCode,
       strokes: getCanvasState(game.roomCode),
+      canUndo: canUndoCanvas(game.roomCode),
     })
     io.to(socketId).emit('guess:history', buildGuessHistoryPayload(game))
   }
@@ -1085,7 +1176,7 @@ export function syncGameStateForSocket(
       drawerId: playerId,
       drawerUsername: drawer?.username ?? 'Unknown',
       wordLength: game.selectedWord.length,
-      wordHint: maskWord(game.selectedWord),
+      wordHint: game.currentWordHint ?? maskWord(game.selectedWord),
       word: game.selectedWord,
       timeRemaining: game.timeRemaining,
       totalTime: game.totalTime,

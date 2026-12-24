@@ -11,6 +11,8 @@ export interface DrawStroke {
   color: string
   size: number
   tool: DrawTool
+  /** Optional client-generated ID grouping segments of one continuous pointer gesture for stroke-level undo. */
+  strokeId?: string
 }
 
 export interface DrawStrokePayload {
@@ -25,4 +27,5 @@ export interface DrawClearedPayload {
 export interface DrawStatePayload {
   roomCode: string
   strokes: DrawStroke[]
+  canUndo?: boolean
 }

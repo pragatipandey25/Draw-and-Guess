@@ -18,6 +18,7 @@ export interface ValidatedRoomSettings {
   rounds: number
   drawTime: number
   wordCount: number
+  progressiveHints: boolean
 }
 
 export function validateUsername(value: unknown): string {
@@ -114,6 +115,7 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
       rounds: ROOM_LIMITS.rounds.default,
       drawTime: ROOM_LIMITS.drawTime.default,
       wordCount: ROOM_LIMITS.wordCount.default,
+      progressiveHints: false,
     }
   }
 
@@ -139,6 +141,18 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
     isPrivate = raw.isPrivate
   }
 
+  let progressiveHints = false
+  if (raw.progressiveHints !== undefined && raw.progressiveHints !== null) {
+    if (typeof raw.progressiveHints !== 'boolean') {
+      throw new AppError(
+        400,
+        'progressiveHints must be a boolean',
+        'INVALID_ROOM_SETTINGS',
+      )
+    }
+    progressiveHints = raw.progressiveHints
+  }
+
   return {
     isPrivate,
     maxPlayers: validateIntegerInRange(
@@ -149,6 +163,7 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
     rounds: validateIntegerInRange(raw.rounds, 'rounds', 'Rounds'),
     drawTime: validateIntegerInRange(raw.drawTime, 'drawTime', 'Draw time'),
     wordCount: validateIntegerInRange(raw.wordCount, 'wordCount', 'Word count'),
+    progressiveHints,
   }
 }
 

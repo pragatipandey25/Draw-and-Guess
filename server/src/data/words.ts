@@ -187,9 +187,58 @@ export function pickWordOptions(
   return chosen
 }
 
-export function maskWord(word: string): string {
-  return word
-    .split('')
-    .map((char) => (char === ' ' || char === '-' ? char : '_'))
+export function getRevealableIndices(word: string): number[] {
+  const chars = Array.from(word)
+  const indices: number[] = []
+  for (let i = 0; i < chars.length; i += 1) {
+    if (chars[i] !== ' ' && chars[i] !== '-') {
+      indices.push(i)
+    }
+  }
+  return indices
+}
+
+export function buildHintSchedule(
+  word: string,
+  drawTimeSeconds: number,
+): number[] {
+  const letterCount = getRevealableIndices(word).length
+  if (letterCount <= 2 || drawTimeSeconds < 10) {
+    return []
+  }
+
+  // Never reveal the entire word — always leave more than half the letters hidden.
+  const maxByLength = Math.floor((letterCount - 1) / 2)
+  const maxByTime = Math.max(0, Math.floor(drawTimeSeconds / 5) - 1)
+  const hintCount = Math.min(maxByLength, maxByTime, 5)
+  if (hintCount <= 0) {
+    return []
+  }
+
+  const schedule: number[] = []
+  for (let k = 1; k <= hintCount; k += 1) {
+    const elapsed = Math.round((k * drawTimeSeconds) / (hintCount + 1))
+    if (elapsed > 0 && elapsed < drawTimeSeconds && !schedule.includes(elapsed)) {
+      schedule.push(elapsed)
+    }
+  }
+
+  return schedule
+}
+
+export function maskWord(
+  word: string,
+  revealedIndices?: ReadonlySet<number>,
+): string {
+  return Array.from(word)
+    .map((char, index) => {
+      if (char === ' ' || char === '-') {
+        return char
+      }
+      if (revealedIndices?.has(index)) {
+        return char
+      }
+      return '_'
+    })
     .join(' ')
 }

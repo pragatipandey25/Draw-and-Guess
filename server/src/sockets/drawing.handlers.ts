@@ -1,10 +1,13 @@
 import type { Server, Socket } from 'socket.io'
 import {
+  canUndoCanvas,
   checkClearRateLimit,
   checkStrokeRateLimit,
+  checkUndoRateLimit,
   clearCanvas,
   getCanvasState,
   recordStroke,
+  undoLastAction,
 } from '../services/drawing.service'
 import { assertCanDraw } from '../services/game.service'
 import { getSocketIdentity } from '../services/socketRegistry.service'
@@ -146,7 +149,7 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
           return
         }
 
-        clearCanvas(identity.roomCode)
+        clearCanvas(identity.roomCode, true)
 
         const cleared: DrawClearedPayload = {
           roomCode: identity.roomCode,
@@ -155,6 +158,72 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
 
         if (typeof ack === 'function') {
           ack({ ok: true })
+        }
+      } catch (error) {
+        rejectDrawAction(socket, error, ack)
+      }
+    },
+  )
+
+  socket.on(
+    'draw:undo',
+    (
+      payload: unknown,
+      ack?: (response: SocketAck<{ undone: boolean; count: number; canUndo: boolean }>) => void,
+    ) => {
+      try {
+        const identity = getSocketIdentity(socket.id)
+        if (!identity) {
+          throw new AppError(
+            401,
+            'You must join the room before undoing strokes',
+            'UNAUTHENTICATED_SOCKET',
+          )
+        }
+
+        if (typeof payload === 'object' && payload !== null) {
+          const obj = payload as Record<string, unknown>
+          const requestedCode = normalizeRoomCode(obj.roomCode ?? obj.code)
+          if (requestedCode && requestedCode !== identity.roomCode) {
+            throw new AppError(
+              403,
+              'Cannot undo strokes in a different room',
+              'ROOM_MISMATCH',
+            )
+          }
+        }
+
+        assertCanDraw(identity.roomCode, identity.playerId)
+
+        if (!checkUndoRateLimit(socket.id)) {
+          rejectDrawAction(
+            socket,
+            new AppError(429, 'Undo rate limit exceeded', 'RATE_LIMITED'),
+            ack,
+            false,
+          )
+          return
+        }
+
+        const result = undoLastAction(identity.roomCode)
+        if (result.undone) {
+          const statePayload: DrawStatePayload = {
+            roomCode: identity.roomCode,
+            strokes: result.strokes,
+            canUndo: result.canUndo,
+          }
+          io.to(identity.roomCode).emit('draw:state', statePayload)
+        }
+
+        if (typeof ack === 'function') {
+          ack({
+            ok: true,
+            data: {
+              undone: result.undone,
+              count: result.strokes.length,
+              canUndo: result.canUndo,
+            },
+          })
         }
       } catch (error) {
         rejectDrawAction(socket, error, ack)
@@ -203,6 +272,7 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
         const statePayload: DrawStatePayload = {
           roomCode: identity.roomCode,
           strokes,
+          canUndo: canUndoCanvas(identity.roomCode),
         }
         io.to(socket.id).emit('draw:state', statePayload)
 

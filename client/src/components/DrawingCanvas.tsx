@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { Eraser, Eye, Pencil, Trash2 } from 'lucide-react'
+import { Eraser, Eye, Pencil, Trash2, Undo2 } from 'lucide-react'
 import {
   BRUSH_SIZE_PRESETS,
   CANVAS_BACKGROUND,
@@ -39,6 +39,13 @@ interface DrawingCanvasProps {
 }
 
 const MIN_EMIT_INTERVAL_MS = 10
+
+function createStrokeId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `s-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
 
 function drawStrokeOnContext(
   ctx: CanvasRenderingContext2D,
@@ -85,11 +92,14 @@ export function DrawingCanvas({
   const isDrawingRef = useRef(false)
   const lastPointRef = useRef<DrawPoint | null>(null)
   const lastEmitTimeRef = useRef(0)
+  const activeStrokeIdRef = useRef<string | null>(null)
 
   const [tool, setTool] = useState<DrawTool>('pencil')
   const [color, setColor] = useState<string>(DEFAULT_BRUSH_COLOR)
   const [brushSize, setBrushSize] = useState<number>(DEFAULT_BRUSH_SIZE)
   const [drawError, setDrawError] = useState<string | null>(null)
+  const [canUndo, setCanUndo] = useState(false)
+  const [isUndoing, setIsUndoing] = useState(false)
 
   const getContext = useCallback((): CanvasRenderingContext2D | null => {
     const canvas = canvasRef.current
@@ -114,6 +124,7 @@ export function DrawingCanvas({
     strokesRef.current = []
     isDrawingRef.current = false
     lastPointRef.current = null
+    activeStrokeIdRef.current = null
     const ctx = getContext()
     if (ctx) {
       resetCanvasBackground(ctx)
@@ -187,6 +198,8 @@ export function DrawingCanvas({
       }
       strokesRef.current = [...payload.strokes]
       redrawAll()
+      setCanUndo(payload.canUndo ?? payload.strokes.length > 0)
+      setIsUndoing(false)
     }
 
     const handleDrawError = (payload: DrawErrorPayload) => {
@@ -238,16 +251,18 @@ export function DrawingCanvas({
     }
   }
 
-  const commitStroke = (from: DrawPoint, to: DrawPoint) => {
+  const commitStroke = (from: DrawPoint, to: DrawPoint, strokeId: string) => {
     const stroke: DrawStroke = {
       from,
       to,
       color: tool === 'eraser' ? ERASER_COLOR : color,
       size: brushSize,
       tool,
+      strokeId,
     }
 
     strokesRef.current.push(stroke)
+    setCanUndo(true)
     const ctx = getContext()
     if (ctx) {
       drawStrokeOnContext(ctx, stroke)
@@ -275,16 +290,18 @@ export function DrawingCanvas({
       return
     }
 
+    const strokeId = createStrokeId()
     setDrawError(null)
     event.currentTarget.setPointerCapture(event.pointerId)
     isDrawingRef.current = true
+    activeStrokeIdRef.current = strokeId
     lastPointRef.current = point
     lastEmitTimeRef.current = performance.now()
-    commitStroke(point, point)
+    commitStroke(point, point, strokeId)
   }
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw || !isDrawingRef.current || !lastPointRef.current) {
+    if (!canDraw || !isDrawingRef.current || !lastPointRef.current || !activeStrokeIdRef.current) {
       return
     }
 
@@ -305,7 +322,7 @@ export function DrawingCanvas({
 
     lastEmitTimeRef.current = now
     lastPointRef.current = nextPoint
-    commitStroke(prevPoint, nextPoint)
+    commitStroke(prevPoint, nextPoint, activeStrokeIdRef.current)
   }
 
   const finishStroke = (event: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -314,21 +331,54 @@ export function DrawingCanvas({
     }
 
     const prevPoint = lastPointRef.current
+    const strokeId = activeStrokeIdRef.current
     const endPoint = getNormalizedPoint(event)
     if (
       canDraw &&
       prevPoint &&
+      strokeId &&
       endPoint &&
       (prevPoint.x !== endPoint.x || prevPoint.y !== endPoint.y)
     ) {
-      commitStroke(prevPoint, endPoint)
+      commitStroke(prevPoint, endPoint, strokeId)
     }
 
     isDrawingRef.current = false
     lastPointRef.current = null
+    activeStrokeIdRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
+  }
+
+  const handleUndo = () => {
+    if (!canDraw || !canUndo || isUndoing) {
+      return
+    }
+
+    setDrawError(null)
+    setIsUndoing(true)
+
+    const socket = getSocket()
+    socket.emit(
+      'draw:undo',
+      { roomCode },
+      (ack?: SocketAck<{ undone: boolean; count: number; canUndo: boolean }>) => {
+        setIsUndoing(false)
+        if (!ack) {
+          return
+        }
+        if (!ack.ok) {
+          if (ack.message) {
+            setDrawError(ack.message)
+          }
+          return
+        }
+        if (ack.data) {
+          setCanUndo(ack.data.canUndo)
+        }
+      },
+    )
   }
 
   const handleClearCanvas = () => {
@@ -336,8 +386,12 @@ export function DrawingCanvas({
       return
     }
 
+    const hadStrokes = strokesRef.current.length > 0
     setDrawError(null)
     clearLocalCanvas()
+    if (hadStrokes) {
+      setCanUndo(true)
+    }
 
     const socket = getSocket()
     socket.emit('draw:clear', { roomCode }, (ack?: SocketAck) => {
@@ -520,14 +574,27 @@ export function DrawingCanvas({
             </label>
           </div>
 
-          <button
-            type="button"
-            onClick={handleClearCanvas}
-            className="btn-3d order-2 inline-flex items-center gap-1.5 rounded-xl border-b-3 border-rose-600 bg-rose-400 px-3 py-1.5 text-xs font-bold text-white shadow-sm sm:order-4"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Clear
-          </button>
+          <div className="order-2 flex items-center gap-1.5 sm:order-4">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canDraw || !canUndo || isUndoing}
+              aria-label="Undo last stroke"
+              title="Undo last stroke"
+              className="btn-3d inline-flex items-center gap-1.5 rounded-xl border-b-3 border-amber-600 bg-amber-400 px-3 py-1.5 text-xs font-bold text-amber-950 shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={handleClearCanvas}
+              className="btn-3d inline-flex items-center gap-1.5 rounded-xl border-b-3 border-rose-600 bg-rose-400 px-3 py-1.5 text-xs font-bold text-white shadow-sm"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Clear
+            </button>
+          </div>
         </div>
       ) : (
         <p className="rounded-xl bg-violet-50 px-3 py-2 text-center text-xs font-bold text-violet-700 ring-1 ring-violet-200">

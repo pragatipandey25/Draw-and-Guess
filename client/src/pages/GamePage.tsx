@@ -24,6 +24,7 @@ import type {
   GameEndedPayload,
   GameErrorPayload,
   GameState,
+  HintUpdatedPayload,
   RoundEndedPayload,
   RoundEndReason,
   ScoreUpdatedPayload,
@@ -126,6 +127,7 @@ export function GamePage() {
               totalTime: 0,
               drawTime: room.settings.drawTime,
               wordCount: room.settings.wordCount,
+              progressiveHints: Boolean(room.settings.progressiveHints),
               players: persistedPlayers,
               lastRevealedWord: null,
               lastRoundEndReason: null,
@@ -324,6 +326,20 @@ export function GamePage() {
       })
     }
 
+    const handleHintUpdated = (payload: HintUpdatedPayload) => {
+      if (payload.roomCode !== roomCode || gameEndedRef.current) return
+      setGame((prev) => {
+        if (!prev || prev.phase !== 'drawing') {
+          return prev
+        }
+        return {
+          ...prev,
+          wordLength: payload.wordLength,
+          wordHint: payload.wordHint,
+        }
+      })
+    }
+
     const handleScoreUpdated = (payload: ScoreUpdatedPayload) => {
       if (payload.roomCode !== roomCode) return
       setGame((prev) =>
@@ -399,6 +415,7 @@ export function GamePage() {
     socket.on('word:options', handleWordOptions)
     socket.on('word:selected', handleWordSelected)
     socket.on('timer:update', handleTimerUpdate)
+    socket.on('hint:updated', handleHintUpdated)
     socket.on('score:updated', handleScoreUpdated)
     socket.on('round:ended', handleRoundEnded)
     socket.on('game:ended', handleGameEnded)
@@ -419,6 +436,7 @@ export function GamePage() {
       socket.off('word:options', handleWordOptions)
       socket.off('word:selected', handleWordSelected)
       socket.off('timer:update', handleTimerUpdate)
+      socket.off('hint:updated', handleHintUpdated)
       socket.off('score:updated', handleScoreUpdated)
       socket.off('round:ended', handleRoundEnded)
       socket.off('game:ended', handleGameEnded)
@@ -647,6 +665,11 @@ export function GamePage() {
                               {game.wordLength !== null && (
                                 <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200">
                                   {game.wordLength} chars
+                                </span>
+                              )}
+                              {game.progressiveHints && (
+                                <span className="shrink-0 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-extrabold text-violet-800 ring-1 ring-violet-200">
+                                  Hints On
                                 </span>
                               )}
                             </div>

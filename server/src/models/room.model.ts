@@ -22,6 +22,7 @@ export interface RoomSettings {
   rounds: number
   drawTime: number
   wordCount: number
+  progressiveHints: boolean
 }
 
 export interface IRoom {
@@ -124,6 +125,11 @@ const roomSettingsSchema = new Schema<RoomSettings>(
         validator: Number.isInteger,
         message: 'Word count must be a whole number',
       },
+    },
+    progressiveHints: {
+      type: Boolean,
+      required: true,
+      default: false,
     },
   },
   { _id: false },

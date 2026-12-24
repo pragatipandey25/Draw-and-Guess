@@ -20,6 +20,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   rounds: ROOM_LIMITS.rounds.default,
   drawTime: ROOM_LIMITS.drawTime.default,
   wordCount: ROOM_LIMITS.wordCount.default,
+  progressiveHints: false,
 }
 
 export function validateUsernameClient(value: string): string | null {

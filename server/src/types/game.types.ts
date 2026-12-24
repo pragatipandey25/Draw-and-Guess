@@ -62,6 +62,7 @@ export interface PublicGameState {
   totalTime: number
   drawTime: number
   wordCount: number
+  progressiveHints: boolean
   players: GamePlayerState[]
   lastRevealedWord: string | null
   lastRoundEndReason: RoundEndReason | null
@@ -112,6 +113,14 @@ export interface TimerUpdatePayload {
   phase: GamePhase
   timeRemaining: number
   totalTime: number
+}
+
+export interface HintUpdatedPayload {
+  roomCode: string
+  round: number
+  wordLength: number
+  wordHint: string
+  hintsRevealed: number
 }
 
 export interface RoundEndedPayload {

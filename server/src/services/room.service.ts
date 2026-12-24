@@ -83,6 +83,7 @@ function serializeRoom(room: RoomDocument): SerializedRoom {
       rounds: room.settings.rounds,
       drawTime: room.settings.drawTime,
       wordCount: room.settings.wordCount,
+      progressiveHints: Boolean(room.settings.progressiveHints),
     },
     status: room.status,
     createdAt: room.createdAt.toISOString(),

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Globe, Loader2, Lock, PlusCircle } from 'lucide-react'
+import { Globe, Lightbulb, Loader2, Lock, PlusCircle } from 'lucide-react'
 import {
   DEFAULT_ROOM_SETTINGS,
   ROOM_LIMITS,
@@ -165,6 +165,45 @@ export function CreateRoomForm({
             className={INPUT_CLASS}
           />
         </label>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50/70 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-200/80 text-amber-800">
+            <Lightbulb className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-extrabold text-slate-800">
+              Progressive Hints
+            </p>
+            <p className="text-[11px] font-semibold text-slate-500">
+              Gradually reveal letters during each drawing turn
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(settings.progressiveHints)}
+          aria-label="Toggle progressive hints"
+          onClick={() =>
+            setSettings((prev) => ({
+              ...prev,
+              progressiveHints: !prev.progressiveHints,
+            }))
+          }
+          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors focus:outline-none focus:ring-4 focus:ring-amber-200 ${
+            settings.progressiveHints
+              ? 'border-amber-500 bg-amber-400'
+              : 'border-slate-300 bg-slate-200'
+          }`}
+        >
+          <span
+            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              settings.progressiveHints ? 'translate-x-5' : 'translate-x-0.5'
+            }`}
+          />
+        </button>
       </div>
 
       {errorMessage && <Alert variant="error" message={errorMessage} />}

@@ -11,6 +11,7 @@ export const DRAW_LIMITS = {
 } as const
 
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/
+const STROKE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/
 
 function validateTool(rawTool: unknown): DrawTool {
   if (rawTool === 'pencil' || rawTool === 'eraser') {
@@ -116,11 +117,27 @@ export function validateDrawStroke(rawStroke: unknown): DrawStroke {
   const from = validatePoint(obj.from, 'from')
   const to = validatePoint(obj.to, 'to')
 
+  let strokeId: string | undefined
+  if (obj.strokeId !== undefined && obj.strokeId !== null) {
+    if (
+      typeof obj.strokeId !== 'string' ||
+      !STROKE_ID_REGEX.test(obj.strokeId.trim())
+    ) {
+      throw new AppError(
+        400,
+        'strokeId must be 1–64 alphanumeric, hyphen, or underscore characters',
+        'INVALID_DRAW_PAYLOAD',
+      )
+    }
+    strokeId = obj.strokeId.trim()
+  }
+
   return {
     from,
     to,
     color,
     size,
     tool,
+    ...(strokeId ? { strokeId } : {}),
   }
 }

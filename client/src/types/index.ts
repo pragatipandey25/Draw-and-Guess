@@ -26,6 +26,7 @@ export interface RoomSettings {
   rounds: number
   drawTime: number
   wordCount: number
+  progressiveHints?: boolean
 }
 
 export interface Room {
@@ -137,6 +138,7 @@ export interface GameState {
   totalTime: number
   drawTime: number
   wordCount: number
+  progressiveHints?: boolean
   players: GamePlayerState[]
   lastRevealedWord: string | null
   lastRoundEndReason: RoundEndReason | null
@@ -193,6 +195,14 @@ export interface TimerUpdatePayload {
   totalTime: number
 }
 
+export interface HintUpdatedPayload {
+  roomCode: string
+  round: number
+  wordLength: number
+  wordHint: string
+  hintsRevealed: number
+}
+
 export interface RoundEndedPayload {
   roomCode: string
   round: number
@@ -241,6 +251,7 @@ export interface DrawStroke {
   color: string
   size: number
   tool: DrawTool
+  strokeId?: string
 }
 
 export interface DrawStrokePayload {
@@ -255,6 +266,7 @@ export interface DrawClearedPayload {
 export interface DrawStatePayload {
   roomCode: string
   strokes: DrawStroke[]
+  canUndo?: boolean
 }
 
 export interface DrawErrorPayload {
