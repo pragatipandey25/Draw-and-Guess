@@ -447,6 +447,7 @@ export function GamePage() {
   const isDrawer = Boolean(
     game && currentPlayerId && game.currentDrawerId === currentPlayerId,
   )
+  const isGameEnded = game?.phase === 'game_ended'
   const timerPercent =
     game && game.totalTime > 0
       ? Math.max(0, Math.min(100, (game.timeRemaining / game.totalTime) * 100))
@@ -475,24 +476,30 @@ export function GamePage() {
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-slate-200 ring-1 ring-slate-800">
                 <Flag className="h-3.5 w-3.5 text-indigo-400" />
-                Round {game.round} / {game.totalRounds}
+                {isGameEnded
+                  ? `${game.totalRounds} ${game.totalRounds === 1 ? 'Round' : 'Rounds'} Completed`
+                  : `Round ${game.round} / ${game.totalRounds}`}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-slate-200 ring-1 ring-slate-800">
-                <Brush className="h-3.5 w-3.5 text-emerald-400" />
-                {game.currentDrawerUsername
-                  ? `Drawer: ${game.currentDrawerUsername}`
-                  : 'Game finished'}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono font-semibold ring-1 ${
-                  game.timeRemaining <= 5 && game.phase !== 'game_ended'
-                    ? 'bg-rose-500/15 text-rose-300 ring-rose-500/40'
-                    : 'bg-slate-900 text-amber-300 ring-slate-800'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {game.timeRemaining}s
-              </span>
+              {!isGameEnded && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-slate-200 ring-1 ring-slate-800">
+                    <Brush className="h-3.5 w-3.5 text-emerald-400" />
+                    {game.currentDrawerUsername
+                      ? `Drawer: ${game.currentDrawerUsername}`
+                      : 'Game finished'}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono font-semibold ring-1 ${
+                      game.timeRemaining <= 5
+                        ? 'bg-rose-500/15 text-rose-300 ring-rose-500/40'
+                        : 'bg-slate-900 text-amber-300 ring-slate-800'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    {game.timeRemaining}s
+                  </span>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -530,79 +537,99 @@ export function GamePage() {
           <>
             {actionError && <Alert variant="error" message={actionError} />}
 
-            <div className="overflow-hidden rounded-full bg-slate-800/80">
-              <div
-                className={`h-1.5 transition-all duration-500 ${
-                  game.phase === 'choosing_word'
-                    ? 'bg-amber-400'
-                    : game.timeRemaining <= 5
-                      ? 'bg-rose-500'
-                      : 'bg-indigo-500'
-                }`}
-                style={{ width: `${timerPercent}%` }}
-              />
-            </div>
+            {!isGameEnded && (
+              <div className="overflow-hidden rounded-full bg-slate-800/80">
+                <div
+                  className={`h-1.5 transition-all duration-500 ${
+                    game.phase === 'choosing_word'
+                      ? 'bg-amber-400'
+                      : game.timeRemaining <= 5
+                        ? 'bg-rose-500'
+                        : 'bg-indigo-500'
+                  }`}
+                  style={{ width: `${timerPercent}%` }}
+                />
+              </div>
+            )}
 
             <div className="grid gap-5 lg:grid-cols-12">
-              <aside className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl lg:col-span-3 xl:col-span-2">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
-                    Scoreboard
-                  </h2>
-                  <span className="text-xs text-slate-400">
-                    Turn {game.turnNumber}/{game.totalTurnsInRound}
-                  </span>
-                </div>
-                <GameScoreboard
-                  players={game.players}
-                  currentDrawerId={game.currentDrawerId}
-                  currentPlayerId={currentPlayerId}
-                />
-              </aside>
-
-              <section className="flex min-h-[460px] flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl lg:col-span-6 xl:col-span-7">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                      {game.phase === 'choosing_word'
-                        ? 'Selecting Word'
-                        : game.phase === 'drawing'
-                          ? 'Active Turn'
-                          : game.phase === 'round_ended'
-                            ? roundSummary?.isGameOver
-                              ? 'Final Turn Complete'
-                              : `Turn ${game.turnNumber}/${game.totalTurnsInRound} Complete`
-                            : 'Game Over'}
-                    </p>
-                    {game.phase === 'drawing' && (
-                      <div className="mt-1">
-                        {isDrawer && drawerWord ? (
-                          <p className="text-lg font-bold capitalize text-emerald-300">
-                            Your word: {drawerWord}
-                          </p>
-                        ) : (
-                          <p className="font-mono text-xl font-bold tracking-[0.2em] text-white">
-                            {game.wordHint ?? ''}
-                            {game.wordLength !== null && (
-                              <span className="ml-3 font-sans text-xs font-medium tracking-normal text-slate-400">
-                                ({game.wordLength} chars)
-                              </span>
-                            )}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {game.phase === 'choosing_word' && (
-                      <p className="mt-1 text-base font-semibold text-white">
-                        {isDrawer
-                          ? 'Pick your secret word'
-                          : `${game.currentDrawerUsername ?? 'Drawer'} is choosing a word...`}
-                      </p>
-                    )}
+              {!isGameEnded && (
+                <aside
+                  key="scoreboard"
+                  className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-xl lg:col-span-3 xl:col-span-2"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
+                      Scoreboard
+                    </h2>
+                    <span className="text-xs text-slate-400">
+                      Turn {game.turnNumber}/{game.totalTurnsInRound}
+                    </span>
                   </div>
-                </div>
+                  <GameScoreboard
+                    players={game.players}
+                    currentDrawerId={game.currentDrawerId}
+                    currentPlayerId={currentPlayerId}
+                  />
+                </aside>
+              )}
 
-                <div className="flex flex-1 flex-col items-center justify-center">
+              <section
+                key="main-panel"
+                className={
+                  isGameEnded
+                    ? 'flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl sm:p-8 lg:col-span-8'
+                    : 'flex min-h-[460px] flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-xl lg:col-span-6 xl:col-span-7'
+                }
+              >
+                {!isGameEnded && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                        {game.phase === 'choosing_word'
+                          ? 'Selecting Word'
+                          : game.phase === 'drawing'
+                            ? 'Active Turn'
+                            : roundSummary?.isGameOver
+                              ? 'Final Turn Complete'
+                              : `Turn ${game.turnNumber}/${game.totalTurnsInRound} Complete`}
+                      </p>
+                      {game.phase === 'drawing' && (
+                        <div className="mt-1">
+                          {isDrawer && drawerWord ? (
+                            <p className="text-lg font-bold capitalize text-emerald-300">
+                              Your word: {drawerWord}
+                            </p>
+                          ) : (
+                            <p className="font-mono text-xl font-bold tracking-[0.2em] text-white">
+                              {game.wordHint ?? ''}
+                              {game.wordLength !== null && (
+                                <span className="ml-3 font-sans text-xs font-medium tracking-normal text-slate-400">
+                                  ({game.wordLength} chars)
+                                </span>
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {game.phase === 'choosing_word' && (
+                        <p className="mt-1 text-base font-semibold text-white">
+                          {isDrawer
+                            ? 'Pick your secret word'
+                            : `${game.currentDrawerUsername ?? 'Drawer'} is choosing a word...`}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  className={
+                    isGameEnded
+                      ? 'flex flex-1 flex-col items-center'
+                      : 'flex flex-1 flex-col items-center justify-center'
+                  }
+                >
                   {game.phase === 'choosing_word' && isDrawer && (
                     <WordChoicePanel
                       options={wordOptions}
@@ -735,57 +762,80 @@ export function GamePage() {
                   {game.phase === 'game_ended' && (() => {
                     const winners =
                       gameSummary?.winners ?? game.winners ?? []
+                    const totalRounds =
+                      gameSummary?.totalRounds ?? game.totalRounds
+                    const finalPlayers = gameSummary?.players ?? game.players
                     const winnerNames = winners
                       .map((w) => w.username)
                       .join(' & ')
 
                     return (
-                      <div className="w-full max-w-md space-y-5 text-center">
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30">
-                          <Trophy className="h-7 w-7" aria-hidden="true" />
-                        </div>
-                        <div>
-                          <h2 className="text-2xl font-bold text-white">
+                      <div className="w-full max-w-2xl space-y-6">
+                        <div className="flex flex-col items-center text-center">
+                          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30">
+                            <Trophy className="h-7 w-7" aria-hidden="true" />
+                          </div>
+                          <h1 className="text-3xl font-bold tracking-tight text-white">
                             Game Completed!
-                          </h2>
-                          {winners.length > 0 && (
-                            <p className="mt-1.5 text-sm font-semibold text-amber-300">
-                              {winners.length === 1
-                                ? `Winner: ${winnerNames} (${winners[0].score} pts)`
-                                : `Tie for 1st: ${winnerNames} (${winners[0].score} pts)`}
-                            </p>
-                          )}
-                          <p className="mt-1 text-xs text-slate-400">
-                            All {gameSummary?.totalRounds ?? game.totalRounds}{' '}
-                            rounds finished.
+                          </h1>
+                          <p className="mt-1 text-sm text-slate-400">
+                            All {totalRounds}{' '}
+                            {totalRounds === 1 ? 'round' : 'rounds'} finished.
                           </p>
                         </div>
 
-                        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-left">
-                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                            Final Leaderboard
-                          </p>
+                        {winners.length > 0 && (
+                          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-amber-300/90">
+                              {winners.length === 1 ? 'Winner' : 'Tie for 1st Place'}
+                            </p>
+                            <p className="mt-1 text-xl font-bold text-white sm:text-2xl">
+                              {winnerNames}
+                            </p>
+                            <p className="mt-1 font-mono text-base font-bold text-emerald-300">
+                              {winners[0].score} pts
+                            </p>
+                          </div>
+                        )}
+
+                        <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 sm:p-5">
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                              Final Leaderboard
+                            </h2>
+                            <span className="text-xs text-slate-500">
+                              {finalPlayers.length}{' '}
+                              {finalPlayers.length === 1 ? 'player' : 'players'}
+                            </span>
+                          </div>
                           <GameScoreboard
-                            players={gameSummary?.players ?? game.players}
+                            players={finalPlayers}
                             currentDrawerId={null}
                             currentPlayerId={currentPlayerId}
                             highlightWinners
+                            isGameEnded
                           />
                         </div>
 
-                        <Link
-                          to="/"
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500"
-                        >
-                          Back to Home
-                        </Link>
+                        <div className="flex justify-center">
+                          <Link
+                            to="/"
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500"
+                          >
+                            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                            Back to Home
+                          </Link>
+                        </div>
                       </div>
                     )
                   })()}
                 </div>
               </section>
 
-              <div className="lg:col-span-3">
+              <div
+                key="chat-panel"
+                className={isGameEnded ? 'lg:col-span-4' : 'lg:col-span-3'}
+              >
                 <ChatPanel
                   roomCode={roomCode}
                   currentPlayerId={currentPlayerId}

@@ -6,6 +6,7 @@ interface GameScoreboardProps {
   currentDrawerId: string | null
   currentPlayerId?: string
   highlightWinners?: boolean
+  isGameEnded?: boolean
 }
 
 function sortAndRankPlayers(
@@ -43,6 +44,7 @@ export function GameScoreboard({
   currentDrawerId,
   currentPlayerId,
   highlightWinners = false,
+  isGameEnded = false,
 }: GameScoreboardProps) {
   const rankedPlayers = sortAndRankPlayers(players)
   const topScore = rankedPlayers[0]?.player.score ?? 0
@@ -52,7 +54,8 @@ export function GameScoreboard({
       {rankedPlayers.map(({ player, rank }) => {
         const isDrawer = player.playerId === currentDrawerId
         const isCurrent = player.playerId === currentPlayerId
-        const isWinner = highlightWinners && player.score === topScore && players.length > 0
+        const isWinner =
+          highlightWinners && player.score === topScore && players.length > 0
 
         return (
           <li
@@ -119,11 +122,13 @@ export function GameScoreboard({
                 <p className="text-[11px] text-slate-400">
                   {isWinner
                     ? 'Winner'
-                    : isDrawer
-                      ? 'Drawing now'
-                      : player.connected
-                        ? 'Waiting'
-                        : 'Disconnected'}
+                    : isGameEnded
+                      ? 'Finished'
+                      : isDrawer
+                        ? 'Drawing now'
+                        : player.connected
+                          ? 'Waiting'
+                          : 'Disconnected'}
                 </p>
               </div>
             </div>
