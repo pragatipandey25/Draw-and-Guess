@@ -180,6 +180,8 @@ export interface WordSelectedPayload {
   drawerUsername: string
   wordLength: number
   wordHint: string
+  /** Sent privately ONLY to the authenticated current drawer's socket(s). Never broadcast to other players. */
+  word?: string
   timeRemaining: number
   totalTime: number
 }

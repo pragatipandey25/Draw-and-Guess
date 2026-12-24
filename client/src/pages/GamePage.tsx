@@ -286,8 +286,13 @@ export function GamePage() {
       if (payload.roomCode !== roomCode || gameEndedRef.current) return
       setWordOptions([])
       setIsSelectingWord(false)
-      if (pendingWordRef.current && payload.drawerId === currentPlayerId) {
-        setDrawerWord(pendingWordRef.current)
+      if (payload.drawerId === currentPlayerId) {
+        if (typeof payload.word === 'string' && payload.word.trim().length > 0) {
+          setDrawerWord(payload.word)
+          pendingWordRef.current = null
+        } else if (pendingWordRef.current) {
+          setDrawerWord(pendingWordRef.current)
+        }
       }
       setGame((prev) => {
         if (!prev || prev.phase === 'game_ended') {

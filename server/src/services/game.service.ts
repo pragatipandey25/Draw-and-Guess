@@ -394,6 +394,45 @@ function startCountdown(
   }, 1000)
 }
 
+function emitWordSelectedEvents(game: InternalGameState, word: string): void {
+  const io = getIO()
+  if (!io) {
+    return
+  }
+
+  const drawerId = getCurrentDrawerId(game) ?? ''
+  const drawer = getPlayerById(game, drawerId)
+  const publicPayload: WordSelectedPayload = {
+    roomCode: game.roomCode,
+    round: game.round,
+    drawerId,
+    drawerUsername: drawer?.username ?? 'Unknown',
+    wordLength: word.length,
+    wordHint: maskWord(word),
+    timeRemaining: game.timeRemaining,
+    totalTime: game.totalTime,
+  }
+
+  const drawerSocketIds = drawerId
+    ? getPlayerSocketIds(game.roomCode, drawerId)
+    : []
+
+  if (drawerSocketIds.length > 0) {
+    const privatePayload: WordSelectedPayload = {
+      ...publicPayload,
+      word,
+    }
+    io.to(game.roomCode)
+      .except(drawerSocketIds)
+      .emit('word:selected', publicPayload)
+    for (const socketId of drawerSocketIds) {
+      io.to(socketId).emit('word:selected', privatePayload)
+    }
+  } else {
+    io.to(game.roomCode).emit('word:selected', publicPayload)
+  }
+}
+
 function applySelectedWord(game: InternalGameState, word: string): void {
   if (
     game.isFinished ||
@@ -413,22 +452,9 @@ function applySelectedWord(game: InternalGameState, word: string): void {
   game.timeRemaining = game.drawTime
   game.totalTime = game.drawTime
 
-  const drawerId = getCurrentDrawerId(game) ?? ''
-  const drawer = getPlayerById(game, drawerId)
-
   const io = getIO()
   if (io) {
-    const selectedPayload: WordSelectedPayload = {
-      roomCode: game.roomCode,
-      round: game.round,
-      drawerId,
-      drawerUsername: drawer?.username ?? 'Unknown',
-      wordLength: word.length,
-      wordHint: maskWord(word),
-      timeRemaining: game.drawTime,
-      totalTime: game.drawTime,
-    }
-    io.to(game.roomCode).emit('word:selected', selectedPayload)
+    emitWordSelectedEvents(game, word)
     io.to(game.roomCode).emit('draw:cleared', { roomCode: game.roomCode })
     io.to(game.roomCode).emit('guess:history', buildGuessHistoryPayload(game))
     io.to(game.roomCode).emit('game:state', toPublicState(game))
@@ -593,9 +619,17 @@ function startTurn(game: InternalGameState): void {
 
   emitWordOptionsToDrawer(game)
 
+  const choiceTurnToken = game.turnToken
   startCountdown(game, GAME_TIMINGS.wordChoiceSeconds, () => {
+    if (
+      game.isFinished ||
+      game.phase !== 'choosing_word' ||
+      game.turnToken !== choiceTurnToken
+    ) {
+      return
+    }
     const fallbackWord = game.wordOptions[0]
-    if (fallbackWord && game.phase === 'choosing_word') {
+    if (fallbackWord) {
       applySelectedWord(game, fallbackWord)
     } else {
       endCurrentTurn(game.roomCode, 'timeout')
@@ -1038,6 +1072,25 @@ export function syncGameStateForSocket(
     getCurrentDrawerId(game) === playerId
   ) {
     emitWordOptionsToSocket(game, socketId)
+  } else if (
+    playerId &&
+    game.phase === 'drawing' &&
+    game.selectedWord &&
+    getCurrentDrawerId(game) === playerId
+  ) {
+    const drawer = getPlayerById(game, playerId)
+    const privatePayload: WordSelectedPayload = {
+      roomCode: game.roomCode,
+      round: game.round,
+      drawerId: playerId,
+      drawerUsername: drawer?.username ?? 'Unknown',
+      wordLength: game.selectedWord.length,
+      wordHint: maskWord(game.selectedWord),
+      word: game.selectedWord,
+      timeRemaining: game.timeRemaining,
+      totalTime: game.totalTime,
+    }
+    io.to(socketId).emit('word:selected', privatePayload)
   }
 }
 
