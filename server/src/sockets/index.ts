@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import type { Server, Socket } from 'socket.io'
 import { RoomModel } from '../models/room.model'
 import {
@@ -7,6 +8,7 @@ import {
 import { clearSocketRateLimit } from '../services/drawing.service'
 import { clearSocketGuessRateLimit } from '../services/guess.service'
 import {
+  emitGameStateToRoom,
   handlePlayerConnected,
   handlePlayerDisconnected,
   selectWordForTurn,
@@ -16,12 +18,14 @@ import { startRoom } from '../services/room.service'
 import {
   getSocketIdentity,
   registerSocketPlayer,
+  registerSocketSpectator,
   unregisterSocketPlayer,
 } from '../services/socketRegistry.service'
 import type { GameErrorPayload, SocketAck } from '../types/game.types'
 import { AppError } from '../utils/appError'
 import { logger } from '../utils/logger'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode'
+import { validateAvatar, validateUsername } from '../utils/validation'
 import { registerChatHandlers } from './chat.handlers'
 import { registerDrawingHandlers } from './drawing.handlers'
 import { registerGuessHandlers } from './guess.handlers'
@@ -64,11 +68,21 @@ export function registerSocketHandlers(io: Server): void {
       'room:subscribe',
       async (
         payload: unknown,
-        ack?: (response: SocketAck<{ roomCode: string; bound: boolean }>) => void,
+        ack?: (
+          response: SocketAck<{
+            roomCode: string
+            bound: boolean
+            role?: 'player' | 'spectator'
+            spectatorId?: string
+          }>,
+        ) => void,
       ) => {
         try {
           let rawCode: unknown
           let rawPlayerId: unknown
+          let isSpectatorRequest = false
+          let rawUsername: unknown
+          let rawAvatar: unknown
 
           if (typeof payload === 'string') {
             rawCode = payload
@@ -76,6 +90,9 @@ export function registerSocketHandlers(io: Server): void {
             const obj = payload as Record<string, unknown>
             rawCode = obj.code ?? obj.roomCode
             rawPlayerId = obj.playerId
+            isSpectatorRequest = obj.spectator === true
+            rawUsername = obj.username
+            rawAvatar = obj.avatar
           }
 
           const code = normalizeRoomCode(rawCode)
@@ -88,6 +105,9 @@ export function registerSocketHandlers(io: Server): void {
           }
 
           let verifiedPlayerId: string | undefined
+          let role: 'player' | 'spectator' | undefined
+          let spectatorId: string | undefined
+
           if (typeof rawPlayerId === 'string' && rawPlayerId.trim().length > 0) {
             const candidatePlayerId = rawPlayerId.trim()
             const room = await RoomModel.findOne(
@@ -105,6 +125,7 @@ export function registerSocketHandlers(io: Server): void {
             }
 
             verifiedPlayerId = matchedPlayer.playerId
+            role = 'player'
             await socket.join(code)
             registerSocketPlayer(
               socket.id,
@@ -113,7 +134,34 @@ export function registerSocketHandlers(io: Server): void {
               matchedPlayer.username,
             )
             handlePlayerConnected(code, verifiedPlayerId)
-            syncGameStateForSocket(code, socket.id, verifiedPlayerId)
+            syncGameStateForSocket(code, socket.id, verifiedPlayerId, true)
+            io.to(socket.id).emit('chat:history', {
+              roomCode: code,
+              messages: getChatHistory(code),
+            })
+          } else if (isSpectatorRequest) {
+            const roomExists = await RoomModel.exists({ code })
+            if (!roomExists) {
+              throw new AppError(404, 'Room not found', 'ROOM_NOT_FOUND')
+            }
+
+            const username = validateUsername(rawUsername)
+            const avatar = validateAvatar(rawAvatar)
+            const existingIdentity = getSocketIdentity(socket.id)
+            spectatorId =
+              existingIdentity &&
+              existingIdentity.role === 'spectator' &&
+              existingIdentity.roomCode === code
+                ? existingIdentity.playerId
+                : `spec-${crypto.randomUUID()}`
+
+            role = 'spectator'
+            await socket.join(code)
+            await socket.join(`lobby:${code}`)
+            registerSocketSpectator(socket.id, code, spectatorId, username, avatar)
+            // Never pass playerId for spectators so word:options / private word can NEVER be sent.
+            syncGameStateForSocket(code, socket.id, undefined, true)
+            emitGameStateToRoom(code)
             io.to(socket.id).emit('chat:history', {
               roomCode: code,
               messages: getChatHistory(code),
@@ -126,7 +174,12 @@ export function registerSocketHandlers(io: Server): void {
           if (typeof ack === 'function') {
             ack({
               ok: true,
-              data: { roomCode: code, bound: Boolean(verifiedPlayerId) },
+              data: {
+                roomCode: code,
+                bound: Boolean(verifiedPlayerId || spectatorId),
+                ...(role ? { role } : {}),
+                ...(spectatorId ? { spectatorId } : {}),
+              },
             })
           }
         } catch (error) {
@@ -145,7 +198,11 @@ export function registerSocketHandlers(io: Server): void {
       const identity = getSocketIdentity(socket.id)
       if (identity && identity.roomCode === code) {
         unregisterSocketPlayer(socket.id)
-        handlePlayerDisconnected(identity.roomCode, identity.playerId)
+        if (identity.role === 'player') {
+          handlePlayerDisconnected(identity.roomCode, identity.playerId)
+        } else {
+          emitGameStateToRoom(identity.roomCode)
+        }
       }
     })
 
@@ -173,7 +230,11 @@ export function registerSocketHandlers(io: Server): void {
         return
       }
 
-      syncGameStateForSocket(code, socket.id, identity.playerId)
+      if (identity.role === 'spectator') {
+        syncGameStateForSocket(code, socket.id, undefined, true)
+      } else {
+        syncGameStateForSocket(code, socket.id, identity.playerId, true)
+      }
     })
 
     socket.on(
@@ -186,6 +247,14 @@ export function registerSocketHandlers(io: Server): void {
               401,
               'You must join the room before starting the game',
               'UNAUTHENTICATED_SOCKET',
+            )
+          }
+
+          if (identity.role === 'spectator') {
+            throw new AppError(
+              403,
+              'Spectators cannot start the game',
+              'SPECTATOR_NOT_ALLOWED',
             )
           }
 
@@ -225,6 +294,14 @@ export function registerSocketHandlers(io: Server): void {
             )
           }
 
+          if (identity.role === 'spectator') {
+            throw new AppError(
+              403,
+              'Spectators cannot select words',
+              'SPECTATOR_NOT_ALLOWED',
+            )
+          }
+
           if (typeof payload !== 'object' || payload === null) {
             throw new AppError(
               400,
@@ -260,7 +337,11 @@ export function registerSocketHandlers(io: Server): void {
       clearSocketGuessRateLimit(socket.id)
       const identity = unregisterSocketPlayer(socket.id)
       if (identity) {
-        handlePlayerDisconnected(identity.roomCode, identity.playerId)
+        if (identity.role === 'player') {
+          handlePlayerDisconnected(identity.roomCode, identity.playerId)
+        } else {
+          emitGameStateToRoom(identity.roomCode)
+        }
       }
       logger.info(`Socket disconnected: ${socket.id} (${reason})`)
     })

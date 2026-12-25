@@ -25,6 +25,7 @@ import type {
 interface ChatPanelProps {
   roomCode: string
   currentPlayerId?: string
+  isSpectator?: boolean
   phase: GamePhase
   isDrawer: boolean
   hasGuessedCorrectly: boolean
@@ -64,10 +65,14 @@ function formatMessageTime(isoTimestamp: string): string {
 
 function getGuessStatusMessage(
   currentPlayerId: string | undefined,
+  isSpectator: boolean,
   phase: GamePhase,
   isDrawer: boolean,
   hasGuessedCorrectly: boolean,
 ): string | null {
+  if (isSpectator) {
+    return 'Spectators cannot guess.'
+  }
   if (!currentPlayerId) {
     return 'Join the room to guess.'
   }
@@ -92,6 +97,7 @@ function getGuessStatusMessage(
 export function ChatPanel({
   roomCode,
   currentPlayerId,
+  isSpectator = false,
   phase,
   isDrawer,
   hasGuessedCorrectly,
@@ -186,6 +192,7 @@ export function ChatPanel({
       }
       seenChatIdsRef.current = nextSeen
       setChatMessages(deduped)
+      setChatError(null)
     }
 
     const handleChatError = (payload: ChatErrorPayload) => {
@@ -282,9 +289,10 @@ export function ChatPanel({
     }
   }, [roomCode, isSubscribed])
 
-  const canSendChat = Boolean(currentPlayerId) && !disabled
+  const canSendChat = (Boolean(currentPlayerId) || isSpectator) && !disabled
   const guessStatusMessage = getGuessStatusMessage(
     currentPlayerId,
+    isSpectator,
     phase,
     isDrawer,
     hasGuessedCorrectly,
@@ -514,18 +522,25 @@ export function ChatPanel({
                 }`}
               >
                 <div className="mb-0.5 flex items-center justify-between gap-2">
-                  <span
-                    className={`truncate font-extrabold ${
-                      isOwn ? 'text-sky-700' : 'text-slate-700'
-                    }`}
-                  >
-                    {item.data.username}
-                    {isOwn && (
-                      <span className="ml-1 font-bold text-sky-500">
-                        (You)
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={`truncate font-extrabold ${
+                        isOwn ? 'text-sky-700' : 'text-slate-700'
+                      }`}
+                    >
+                      {item.data.username}
+                      {isOwn && (
+                        <span className="ml-1 font-bold text-sky-500">
+                          (You)
+                        </span>
+                      )}
+                    </span>
+                    {item.data.isSpectator && (
+                      <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-violet-700">
+                        Spectator
                       </span>
                     )}
-                  </span>
+                  </div>
                   <time
                     dateTime={item.timestamp}
                     className="shrink-0 font-mono text-[10px] text-slate-400"
@@ -613,7 +628,7 @@ export function ChatPanel({
               maxLength={MAX_CHAT_MESSAGE_LENGTH}
               disabled={!canSendChat || isSendingChat}
               placeholder={
-                currentPlayerId
+                currentPlayerId || isSpectator
                   ? 'Chat with players...'
                   : 'Join the room to chat'
               }

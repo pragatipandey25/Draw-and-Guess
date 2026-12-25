@@ -1,7 +1,9 @@
 import crypto from 'crypto'
 import { getIO } from '../config/socket'
+import { DEFAULT_LANGUAGE, isSupportedLanguage } from '../data/wordBanks'
 import {
   RoomModel,
+  type AvatarConfig,
   type RoomDocument,
   type RoomPlayer,
   type RoomSettings,
@@ -12,6 +14,7 @@ import { generateRoomCode } from '../utils/roomCode'
 import { awaitGamePersistence, initializeGameForRoom } from './game.service'
 import {
   escapeRegex,
+  validateAvatar,
   validatePlayerId,
   validateRoomCode,
   validateRoomSettings,
@@ -23,6 +26,7 @@ const MAX_CODE_GENERATION_ATTEMPTS = 10
 export interface SerializedRoomPlayer {
   playerId: string
   username: string
+  avatar?: AvatarConfig
   isReady: boolean
   score: number
   joinedAt: string
@@ -46,12 +50,14 @@ export interface RoomSessionResult {
 export interface CreateRoomInput {
   username?: unknown
   settings?: unknown
+  avatar?: unknown
 }
 
 export interface JoinRoomInput {
   code?: unknown
   username?: unknown
   playerId?: unknown
+  avatar?: unknown
 }
 
 export interface UpdateReadyInput {
@@ -59,10 +65,23 @@ export interface UpdateReadyInput {
   isReady?: unknown
 }
 
+function serializeAvatar(avatar: AvatarConfig | undefined): AvatarConfig | undefined {
+  if (!avatar) {
+    return undefined
+  }
+  return {
+    color: avatar.color,
+    eyes: avatar.eyes,
+    mouth: avatar.mouth,
+  }
+}
+
 function serializePlayer(player: RoomPlayer): SerializedRoomPlayer {
+  const avatar = serializeAvatar(player.avatar)
   return {
     playerId: player.playerId,
     username: player.username,
+    ...(avatar ? { avatar } : {}),
     isReady: player.isReady,
     score: typeof player.score === 'number' ? player.score : 0,
     joinedAt:
@@ -73,6 +92,7 @@ function serializePlayer(player: RoomPlayer): SerializedRoomPlayer {
 }
 
 function serializeRoom(room: RoomDocument): SerializedRoom {
+  const rawLanguage = room.settings.language
   return {
     code: room.code,
     hostPlayerId: room.hostPlayerId,
@@ -84,6 +104,7 @@ function serializeRoom(room: RoomDocument): SerializedRoom {
       drawTime: room.settings.drawTime,
       wordCount: room.settings.wordCount,
       progressiveHints: Boolean(room.settings.progressiveHints),
+      language: isSupportedLanguage(rawLanguage) ? rawLanguage : DEFAULT_LANGUAGE,
     },
     status: room.status,
     createdAt: room.createdAt.toISOString(),
@@ -112,11 +133,13 @@ export async function createRoom(
 ): Promise<RoomSessionResult> {
   const username = validateUsername(input.username)
   const settings = validateRoomSettings(input.settings)
+  const avatar = validateAvatar(input.avatar)
   const hostPlayerId = crypto.randomUUID()
 
   const hostPlayer: RoomPlayer = {
     playerId: hostPlayerId,
     username,
+    ...(avatar ? { avatar } : {}),
     isReady: true,
     score: 0,
     joinedAt: new Date(),
@@ -164,6 +187,7 @@ export async function joinRoom(
 ): Promise<RoomSessionResult> {
   const code = validateRoomCode(input.code)
   const username = validateUsername(input.username)
+  const avatar = validateAvatar(input.avatar)
   const existingPlayerId =
     typeof input.playerId === 'string' && input.playerId.trim().length > 0
       ? input.playerId.trim()
@@ -173,6 +197,7 @@ export async function joinRoom(
   const newPlayer: RoomPlayer = {
     playerId: newPlayerId,
     username,
+    ...(avatar ? { avatar } : {}),
     isReady: false,
     score: 0,
     joinedAt: new Date(),

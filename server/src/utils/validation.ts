@@ -1,9 +1,27 @@
+import {
+  DEFAULT_LANGUAGE,
+  isSupportedLanguage,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguage,
+} from '../data/wordBanks'
 import { AppError } from './appError'
 import { normalizeRoomCode, ROOM_CODE_REGEX } from './roomCode'
 
 export const USERNAME_MIN_LENGTH = 2
 export const USERNAME_MAX_LENGTH = 20
 export const USERNAME_REGEX = /^[a-zA-Z0-9 _-]+$/
+
+export const AVATAR_LIMITS = {
+  colorMax: 14,
+  eyesMax: 7,
+  mouthMax: 7,
+} as const
+
+export interface ValidatedAvatarConfig {
+  color: number
+  eyes: number
+  mouth: number
+}
 
 export const ROOM_LIMITS = {
   maxPlayers: { min: 2, max: 20, default: 8 },
@@ -19,6 +37,41 @@ export interface ValidatedRoomSettings {
   drawTime: number
   wordCount: number
   progressiveHints: boolean
+  language: SupportedLanguage
+}
+
+export function validateAvatar(input: unknown): ValidatedAvatarConfig | undefined {
+  if (input === undefined || input === null) {
+    return undefined
+  }
+
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    throw new AppError(400, 'Avatar must be an object', 'INVALID_AVATAR')
+  }
+
+  const raw = input as Record<string, unknown>
+
+  const checkPart = (value: unknown, max: number, label: string): number => {
+    if (
+      typeof value !== 'number' ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > max
+    ) {
+      throw new AppError(
+        400,
+        `Avatar ${label} must be a whole number between 0 and ${max}`,
+        'INVALID_AVATAR',
+      )
+    }
+    return value
+  }
+
+  return {
+    color: checkPart(raw.color, AVATAR_LIMITS.colorMax, 'color'),
+    eyes: checkPart(raw.eyes, AVATAR_LIMITS.eyesMax, 'eyes'),
+    mouth: checkPart(raw.mouth, AVATAR_LIMITS.mouthMax, 'mouth'),
+  }
 }
 
 export function validateUsername(value: unknown): string {
@@ -116,6 +169,7 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
       drawTime: ROOM_LIMITS.drawTime.default,
       wordCount: ROOM_LIMITS.wordCount.default,
       progressiveHints: false,
+      language: DEFAULT_LANGUAGE,
     }
   }
 
@@ -153,6 +207,20 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
     progressiveHints = raw.progressiveHints
   }
 
+  let language: SupportedLanguage = DEFAULT_LANGUAGE
+  if (raw.language !== undefined && raw.language !== null) {
+    const normalized =
+      typeof raw.language === 'string' ? raw.language.trim().toLowerCase() : raw.language
+    if (!isSupportedLanguage(normalized)) {
+      throw new AppError(
+        400,
+        `Language must be one of: ${SUPPORTED_LANGUAGES.join(', ')}`,
+        'INVALID_ROOM_SETTINGS',
+      )
+    }
+    language = normalized
+  }
+
   return {
     isPrivate,
     maxPlayers: validateIntegerInRange(
@@ -164,6 +232,7 @@ export function validateRoomSettings(input: unknown): ValidatedRoomSettings {
     drawTime: validateIntegerInRange(raw.drawTime, 'drawTime', 'Draw time'),
     wordCount: validateIntegerInRange(raw.wordCount, 'wordCount', 'Word count'),
     progressiveHints,
+    language,
   }
 }
 

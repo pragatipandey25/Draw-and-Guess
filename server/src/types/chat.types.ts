@@ -5,6 +5,7 @@ export interface ChatMessage {
   username: string
   message: string
   timestamp: string
+  isSpectator?: boolean
 }
 
 export interface ChatHistoryPayload {

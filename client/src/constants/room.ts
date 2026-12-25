@@ -1,4 +1,23 @@
-import type { RoomSettings } from '../types/index.ts'
+import type { GameLanguage, RoomSettings } from '../types/index.ts'
+
+export const SUPPORTED_LANGUAGES: ReadonlyArray<{
+  value: GameLanguage
+  label: string
+  nativeLabel: string
+}> = [
+  { value: 'english', label: 'English', nativeLabel: 'English' },
+  { value: 'hindi', label: 'Hindi', nativeLabel: 'हिन्दी' },
+  { value: 'spanish', label: 'Spanish', nativeLabel: 'Español' },
+  { value: 'french', label: 'French', nativeLabel: 'Français' },
+  { value: 'german', label: 'German', nativeLabel: 'Deutsch' },
+] as const
+
+export const DEFAULT_LANGUAGE: GameLanguage = 'english'
+
+export function getLanguageLabel(language: GameLanguage | undefined): string {
+  const found = SUPPORTED_LANGUAGES.find((item) => item.value === language)
+  return found ? found.label : 'English'
+}
 
 export const USERNAME_MIN_LENGTH = 2
 export const USERNAME_MAX_LENGTH = 20
@@ -21,6 +40,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   drawTime: ROOM_LIMITS.drawTime.default,
   wordCount: ROOM_LIMITS.wordCount.default,
   progressiveHints: false,
+  language: DEFAULT_LANGUAGE,
 }
 
 export function validateUsernameClient(value: string): string | null {

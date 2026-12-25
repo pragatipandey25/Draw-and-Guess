@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { DEFAULT_LANGUAGE, type SupportedLanguage } from '../data/wordBanks'
 import type { GuessHistoryEntry, GuessMessage } from '../types/guess.types'
 import { AppError } from '../utils/appError'
 
@@ -12,7 +13,8 @@ export const GUESS_LIMITS = {
 const CONTROL_CHARS_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
 const WHITESPACE_COLLAPSE_REGEX = /[\r\n\t]+/g
 const APOSTROPHES_REGEX = /['’`]/g
-const NON_ALNUM_SPACE_REGEX = /[^a-z0-9\s]+/g
+const NON_ALNUM_SPACE_REGEX = /[^\p{L}\p{M}\p{N}\s]+/gu
+const COMBINING_DIACRITICS_REGEX = /[\u0300-\u036f]/g
 
 const roomGuessHistories = new Map<string, GuessHistoryEntry[]>()
 
@@ -48,10 +50,30 @@ export function clearAllGuessRateLimits(): void {
   guessRateLimits.clear()
 }
 
-export function normalizeGuessForComparison(value: string): string {
-  return value
-    .normalize('NFKC')
-    .toLowerCase()
+export function normalizeGuessForComparison(
+  value: string,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
+): string {
+  let normalized = value.normalize('NFKC').toLowerCase()
+
+  if (language === 'hindi') {
+    // Preserve Devanagari combining vowel signs (matras), halants, and nuktas.
+    return normalized
+      .replace(APOSTROPHES_REGEX, '')
+      .replace(NON_ALNUM_SPACE_REGEX, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+
+  // For Latin-script languages (English, Spanish, French, German), allow accent-friendly matching.
+  if (language === 'german') {
+    normalized = normalized.replace(/ß/g, 'ss')
+  }
+
+  return normalized
+    .normalize('NFD')
+    .replace(COMBINING_DIACRITICS_REGEX, '')
+    .normalize('NFC')
     .replace(APOSTROPHES_REGEX, '')
     .replace(NON_ALNUM_SPACE_REGEX, ' ')
     .replace(/\s+/g, ' ')

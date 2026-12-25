@@ -62,6 +62,14 @@ export function registerGuessHandlers(io: Server, socket: Socket): void {
           )
         }
 
+        if (identity.role === 'spectator') {
+          throw new AppError(
+            403,
+            'Spectators cannot submit guesses',
+            'SPECTATOR_NOT_ALLOWED',
+          )
+        }
+
         if (typeof payload !== 'object' || payload === null) {
           throw new AppError(
             400,

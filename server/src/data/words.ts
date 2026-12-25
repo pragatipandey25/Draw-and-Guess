@@ -1,4 +1,10 @@
 import crypto from 'crypto'
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_LOCALES,
+  NON_ENGLISH_WORD_BANKS,
+  type SupportedLanguage,
+} from './wordBanks'
 
 export interface WordCategory {
   name: string
@@ -158,22 +164,65 @@ export const WORD_CATEGORIES: readonly WordCategory[] = [
   },
 ] as const
 
-const ALL_WORDS: readonly string[] = Array.from(
+const ALL_ENGLISH_WORDS: readonly string[] = Array.from(
   new Set(WORD_CATEGORIES.flatMap((category) => category.words)),
 )
 
-export function getWordCountInBank(): number {
-  return ALL_WORDS.length
+const WORD_BANKS: Record<SupportedLanguage, readonly string[]> = {
+  english: ALL_ENGLISH_WORDS,
+  hindi: Array.from(new Set(NON_ENGLISH_WORD_BANKS.hindi)),
+  spanish: Array.from(new Set(NON_ENGLISH_WORD_BANKS.spanish)),
+  french: Array.from(new Set(NON_ENGLISH_WORD_BANKS.french)),
+  german: Array.from(new Set(NON_ENGLISH_WORD_BANKS.german)),
+}
+
+const segmenters = new Map<SupportedLanguage, Intl.Segmenter>()
+
+function getSegmenter(language: SupportedLanguage): Intl.Segmenter {
+  let segmenter = segmenters.get(language)
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(LANGUAGE_LOCALES[language], {
+      granularity: 'grapheme',
+    })
+    segmenters.set(language, segmenter)
+  }
+  return segmenter
+}
+
+export function segmentWord(
+  word: string,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
+): string[] {
+  const segmenter = getSegmenter(language)
+  const segments: string[] = []
+  for (const part of segmenter.segment(word)) {
+    segments.push(part.segment)
+  }
+  return segments
+}
+
+export function getWordDisplayLength(
+  word: string,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
+): number {
+  return segmentWord(word, language).length
+}
+
+export function getWordCountInBank(
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
+): number {
+  return WORD_BANKS[language].length
 }
 
 export function pickWordOptions(
   count: number,
   excludeWords: ReadonlySet<string>,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
 ): string[] {
   const safeCount = Math.max(1, Math.min(5, Math.floor(count)))
-  const available = ALL_WORDS.filter((word) => !excludeWords.has(word))
-  const pool =
-    available.length >= safeCount ? [...available] : [...ALL_WORDS]
+  const bank = WORD_BANKS[language] ?? WORD_BANKS.english
+  const available = bank.filter((word) => !excludeWords.has(word))
+  const pool = available.length >= safeCount ? [...available] : [...bank]
 
   const chosen: string[] = []
   while (chosen.length < safeCount && pool.length > 0) {
@@ -187,11 +236,14 @@ export function pickWordOptions(
   return chosen
 }
 
-export function getRevealableIndices(word: string): number[] {
-  const chars = Array.from(word)
+export function getRevealableIndices(
+  word: string,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
+): number[] {
+  const graphemes = segmentWord(word, language)
   const indices: number[] = []
-  for (let i = 0; i < chars.length; i += 1) {
-    if (chars[i] !== ' ' && chars[i] !== '-') {
+  for (let i = 0; i < graphemes.length; i += 1) {
+    if (graphemes[i] !== ' ' && graphemes[i] !== '-') {
       indices.push(i)
     }
   }
@@ -201,8 +253,9 @@ export function getRevealableIndices(word: string): number[] {
 export function buildHintSchedule(
   word: string,
   drawTimeSeconds: number,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
 ): number[] {
-  const letterCount = getRevealableIndices(word).length
+  const letterCount = getRevealableIndices(word, language).length
   if (letterCount <= 2 || drawTimeSeconds < 10) {
     return []
   }
@@ -229,14 +282,15 @@ export function buildHintSchedule(
 export function maskWord(
   word: string,
   revealedIndices?: ReadonlySet<number>,
+  language: SupportedLanguage = DEFAULT_LANGUAGE,
 ): string {
-  return Array.from(word)
-    .map((char, index) => {
-      if (char === ' ' || char === '-') {
-        return char
+  return segmentWord(word, language)
+    .map((grapheme, index) => {
+      if (grapheme === ' ' || grapheme === '-') {
+        return grapheme
       }
       if (revealedIndices?.has(index)) {
-        return char
+        return grapheme
       }
       return '_'
     })

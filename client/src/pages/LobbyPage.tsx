@@ -7,6 +7,7 @@ import {
   Circle,
   Copy,
   Crown,
+  Eye,
   Loader2,
   Play,
   RefreshCw,
@@ -33,6 +34,7 @@ import type { Room, StoredPlayerSession } from '../types/index.ts'
 import { getApiErrorMessage } from '../utils/errors.ts'
 import {
   getRoomSession,
+  getSavedAvatar,
   getSavedUsername,
   saveRoomSession,
   saveUsername,
@@ -126,6 +128,13 @@ export function LobbyPage() {
     }
   }, [roomCode, navigate])
 
+  const sessionPlayerId = session?.playerId
+  const sessionIsSpectator = Boolean(session?.isSpectator)
+  const sessionUsername = session?.username
+  const sessionAvatarColor = session?.avatar?.color
+  const sessionAvatarEyes = session?.avatar?.eyes
+  const sessionAvatarMouth = session?.avatar?.mouth
+
   useEffect(() => {
     if (!roomCode) {
       return
@@ -153,9 +162,30 @@ export function LobbyPage() {
     }
 
     const handleConnect = () => {
+      if (sessionIsSpectator && sessionUsername) {
+        const hasAvatar =
+          sessionAvatarColor !== undefined &&
+          sessionAvatarEyes !== undefined &&
+          sessionAvatarMouth !== undefined
+        socket.emit('room:subscribe', {
+          code: roomCode,
+          spectator: true,
+          username: sessionUsername,
+          ...(hasAvatar
+            ? {
+                avatar: {
+                  color: sessionAvatarColor,
+                  eyes: sessionAvatarEyes,
+                  mouth: sessionAvatarMouth,
+                },
+              }
+            : {}),
+        })
+        return
+      }
       socket.emit('room:subscribe', {
         code: roomCode,
-        ...(session?.playerId ? { playerId: session.playerId } : {}),
+        ...(sessionPlayerId ? { playerId: sessionPlayerId } : {}),
       })
     }
 
@@ -177,11 +207,21 @@ export function LobbyPage() {
         socket.emit('room:unsubscribe', roomCode)
       }
     }
-  }, [roomCode, session?.playerId, navigate])
+  }, [
+    roomCode,
+    sessionPlayerId,
+    sessionIsSpectator,
+    sessionUsername,
+    sessionAvatarColor,
+    sessionAvatarEyes,
+    sessionAvatarMouth,
+    navigate,
+  ])
 
-  const currentPlayer = room?.players.find(
-    (p) => p.playerId === session?.playerId,
-  )
+  const isSpectator = Boolean(session?.isSpectator)
+  const currentPlayer = !isSpectator
+    ? room?.players.find((p) => p.playerId === session?.playerId)
+    : undefined
   const isHost = Boolean(
     room && currentPlayer && room.hostPlayerId === currentPlayer.playerId,
   )
@@ -252,13 +292,16 @@ export function LobbyPage() {
     setActionError(null)
     setIsJoiningInline(true)
     try {
+      const avatar = getSavedAvatar()
       const result = await joinRoom({
         code,
         username: inlineUsername.trim(),
+        avatar,
       })
       const nextSession: StoredPlayerSession = {
         playerId: result.player.playerId,
         username: result.player.username,
+        avatar: result.player.avatar ?? avatar,
       }
       saveRoomSession(result.room.code, nextSession)
       setSession(nextSession)
@@ -384,6 +427,12 @@ export function LobbyPage() {
                         You are the Host
                       </span>
                     )}
+                    {isSpectator && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-200 px-3.5 py-1.5 text-xs font-extrabold text-violet-950 ring-2 ring-white">
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Spectating
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -441,7 +490,19 @@ export function LobbyPage() {
                   Lobby Controls
                 </h2>
 
-                {currentPlayer ? (
+                {isSpectator ? (
+                  <div className="space-y-3 rounded-2xl border-2 border-violet-200 bg-violet-50 p-4 text-sm font-semibold text-violet-900">
+                    <div className="flex items-center gap-2 font-extrabold text-violet-800">
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                      Spectator Mode
+                    </div>
+                    <p className="text-xs leading-relaxed text-violet-800/90">
+                      You are watching as <strong>{session?.username}</strong>.
+                      You won&apos;t occupy a player slot and will move into the
+                      game screen automatically when the host starts.
+                    </p>
+                  </div>
+                ) : currentPlayer ? (
                   <div className="space-y-4">
                     <button
                       type="button"

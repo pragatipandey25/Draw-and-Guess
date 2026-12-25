@@ -96,4 +96,60 @@
   .confetti-piece {
     display: none;
   }
+  .float-soft,
+  .avatar-bob {
+    animation: none !important;
+  }
+}
+
+@keyframes float-soft {
+  0%, 100% {
+    transform: translateY(0px) rotate(var(--float-rot, 0deg));
+  }
+  50% {
+    transform: translateY(-7px) rotate(calc(var(--float-rot, 0deg) + 3deg));
+  }
+}
+
+@keyframes avatar-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.float-soft {
+  animation: float-soft 5.5s ease-in-out infinite;
+}
+
+.avatar-bob {
+  animation: avatar-bob 3.2s ease-in-out infinite;
+}
+
+.hero-wordmark-shadow {
+  filter: drop-shadow(0 5px 0 rgba(15, 23, 42, 0.24)) drop-shadow(0 12px 24px rgba(15, 23, 42, 0.18));
+}
+
+.home-hero-bg {
+  background: linear-gradient(155deg, #2563eb 0%, #3b82f6 38%, #0ea5e9 74%, #38bdf8 100%);
+}
+
+.home-glass-card {
+  background-color: rgba(255, 255, 255, 0.98);
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  border-radius: 1.75rem;
+  box-shadow:
+    0 22px 50px -18px rgba(15, 23, 42, 0.34),
+    0 7px 0 0 rgba(30, 64, 175, 0.22);
+}
+
+.home-info-card {
+  background-color: rgba(255, 255, 255, 0.97);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 14px 28px -14px rgba(15, 23, 42, 0.24),
+    0 4px 0 0 rgba(30, 64, 175, 0.14);
 }

@@ -1,6 +1,12 @@
 import mongoose, { Schema, type HydratedDocument } from 'mongoose'
+import {
+  DEFAULT_LANGUAGE,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguage,
+} from '../data/wordBanks'
 import { ROOM_CODE_LENGTH, ROOM_CODE_REGEX } from '../utils/roomCode'
 import {
+  AVATAR_LIMITS,
   ROOM_LIMITS,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
@@ -8,9 +14,16 @@ import {
 
 export type RoomStatus = 'waiting' | 'started' | 'finished'
 
+export interface AvatarConfig {
+  color: number
+  eyes: number
+  mouth: number
+}
+
 export interface RoomPlayer {
   playerId: string
   username: string
+  avatar?: AvatarConfig
   isReady: boolean
   score: number
   joinedAt: Date
@@ -23,6 +36,7 @@ export interface RoomSettings {
   drawTime: number
   wordCount: number
   progressiveHints: boolean
+  language: SupportedLanguage
 }
 
 export interface IRoom {
@@ -37,6 +51,42 @@ export interface IRoom {
 
 export type RoomDocument = HydratedDocument<IRoom>
 
+const avatarSchema = new Schema<AvatarConfig>(
+  {
+    color: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: AVATAR_LIMITS.colorMax,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Avatar color must be a whole number',
+      },
+    },
+    eyes: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: AVATAR_LIMITS.eyesMax,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Avatar eyes must be a whole number',
+      },
+    },
+    mouth: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: AVATAR_LIMITS.mouthMax,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Avatar mouth must be a whole number',
+      },
+    },
+  },
+  { _id: false },
+)
+
 const roomPlayerSchema = new Schema<RoomPlayer>(
   {
     playerId: {
@@ -50,6 +100,10 @@ const roomPlayerSchema = new Schema<RoomPlayer>(
       trim: true,
       minlength: USERNAME_MIN_LENGTH,
       maxlength: USERNAME_MAX_LENGTH,
+    },
+    avatar: {
+      type: avatarSchema,
+      required: false,
     },
     isReady: {
       type: Boolean,
@@ -130,6 +184,12 @@ const roomSettingsSchema = new Schema<RoomSettings>(
       type: Boolean,
       required: true,
       default: false,
+    },
+    language: {
+      type: String,
+      enum: SUPPORTED_LANGUAGES,
+      required: true,
+      default: DEFAULT_LANGUAGE,
     },
   },
   { _id: false },

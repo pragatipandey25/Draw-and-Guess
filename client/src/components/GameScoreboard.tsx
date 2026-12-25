@@ -93,6 +93,7 @@ export function GameScoreboard({
               <PlayerAvatar
                 name={player.username}
                 seed={player.playerId}
+                avatar={player.avatar}
                 size="sm"
               />
               <div className="min-w-0">

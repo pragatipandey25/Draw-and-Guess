@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   Brush,
   Clock,
+  Eye,
   Flag,
+  Languages,
   Loader2,
   Sparkles,
   Trophy,
@@ -17,7 +19,7 @@ import { ConfettiBurst } from '../components/ConfettiBurst.tsx'
 import { DrawingCanvas } from '../components/DrawingCanvas.tsx'
 import { GameScoreboard } from '../components/GameScoreboard.tsx'
 import { WordChoicePanel } from '../components/WordChoicePanel.tsx'
-import { normalizeRoomCodeInput } from '../constants/room.ts'
+import { getLanguageLabel, normalizeRoomCodeInput } from '../constants/room.ts'
 import { getGameState, getRoomByCode } from '../services/room.service.ts'
 import { getSocket } from '../services/socket.ts'
 import type {
@@ -53,7 +55,12 @@ export function GamePage() {
   const params = useParams<{ code: string }>()
   const roomCode = normalizeRoomCodeInput(params.code ?? '')
   const session = roomCode ? getRoomSession(roomCode) : null
-  const currentPlayerId = session?.playerId
+  const isSpectator = Boolean(session?.isSpectator)
+  const currentPlayerId = !isSpectator && session?.playerId ? session.playerId : undefined
+  const sessionUsername = session?.username
+  const avatarColor = session?.avatar?.color
+  const avatarEyes = session?.avatar?.eyes
+  const avatarMouth = session?.avatar?.mouth
 
   const [game, setGame] = useState<GameState | null>(null)
   const [wordOptions, setWordOptions] = useState<string[]>([])
@@ -101,6 +108,7 @@ export function GamePage() {
               .map((player) => ({
                 playerId: player.playerId,
                 username: player.username,
+                ...(player.avatar ? { avatar: player.avatar } : {}),
                 score: player.score,
                 isHost: player.playerId === room.hostPlayerId,
                 connected: false,
@@ -128,6 +136,8 @@ export function GamePage() {
               drawTime: room.settings.drawTime,
               wordCount: room.settings.wordCount,
               progressiveHints: Boolean(room.settings.progressiveHints),
+              language: room.settings.language ?? 'english',
+              spectatorCount: 0,
               players: persistedPlayers,
               lastRevealedWord: null,
               lastRoundEndReason: null,
@@ -176,17 +186,39 @@ export function GamePage() {
     }
 
     const socket = getSocket()
+    let active = true
 
     const subscribe = () => {
+      if (!active) return
       setIsSubscribed(false)
+      const hasAvatar =
+        avatarColor !== undefined &&
+        avatarEyes !== undefined &&
+        avatarMouth !== undefined
+      const subscribePayload = isSpectator && sessionUsername
+        ? {
+            code: roomCode,
+            spectator: true,
+            username: sessionUsername,
+            ...(hasAvatar
+              ? {
+                  avatar: {
+                    color: avatarColor,
+                    eyes: avatarEyes,
+                    mouth: avatarMouth,
+                  },
+                }
+              : {}),
+          }
+        : {
+            code: roomCode,
+            ...(currentPlayerId ? { playerId: currentPlayerId } : {}),
+          }
       socket.emit(
         'room:subscribe',
-        {
-          code: roomCode,
-          ...(currentPlayerId ? { playerId: currentPlayerId } : {}),
-        },
+        subscribePayload,
         (ack?: SocketAck<{ roomCode: string; bound: boolean }>) => {
-          if (ack?.ok && ack.data?.bound) {
+          if (active && ack?.ok && ack.data?.bound) {
             setIsSubscribed(true)
           }
         },
@@ -428,6 +460,7 @@ export function GamePage() {
     }
 
     return () => {
+      active = false
       socket.off('connect', subscribe)
       socket.off('disconnect', handleDisconnect)
       socket.off('game:started', handleGameStarted)
@@ -443,7 +476,15 @@ export function GamePage() {
       socket.off('game:error', handleGameError)
       socket.emit('room:unsubscribe', roomCode)
     }
-  }, [roomCode, currentPlayerId])
+  }, [
+    roomCode,
+    currentPlayerId,
+    isSpectator,
+    sessionUsername,
+    avatarColor,
+    avatarEyes,
+    avatarMouth,
+  ])
 
   const handleSelectWord = (word: string) => {
     if (!roomCode || isSelectingWord) return
@@ -472,7 +513,10 @@ export function GamePage() {
   }
 
   const isDrawer = Boolean(
-    game && currentPlayerId && game.currentDrawerId === currentPlayerId,
+    !isSpectator &&
+      game &&
+      currentPlayerId &&
+      game.currentDrawerId === currentPlayerId,
   )
   const isGameEnded = game?.phase === 'game_ended'
   const timerPercent =
@@ -504,6 +548,22 @@ export function GamePage() {
 
           {game && (
             <div className="flex w-full flex-wrap items-center justify-between gap-1.5 text-[11px] font-extrabold sm:w-auto sm:justify-end sm:gap-2.5 sm:text-xs">
+              {isSpectator && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-200 px-2.5 py-1 text-violet-950 ring-2 ring-violet-300 sm:px-3 sm:py-1.5">
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Spectating
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-1 text-indigo-900 ring-2 ring-indigo-200 sm:px-3 sm:py-1.5">
+                <Languages className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                {getLanguageLabel(game.language)}
+              </span>
+              {(game.spectatorCount ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-1 text-purple-900 ring-2 ring-purple-200 sm:px-3 sm:py-1.5">
+                  <Eye className="h-3.5 w-3.5 text-purple-600" aria-hidden="true" />
+                  {game.spectatorCount}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-amber-900 ring-2 ring-amber-200 sm:gap-1.5 sm:px-3 sm:py-1.5">
                 <Flag className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                 {isGameEnded
@@ -657,7 +717,11 @@ export function GamePage() {
                           ) : (
                             <div className="flex max-w-full flex-wrap items-center gap-2">
                               <span
-                                className="max-w-full overflow-x-auto whitespace-nowrap rounded-xl bg-white px-3 py-1 font-mono text-sm font-extrabold tracking-[0.14em] text-slate-900 shadow-xs ring-2 ring-sky-200 sm:text-lg sm:tracking-[0.2em]"
+                                className={`max-w-full overflow-x-auto whitespace-nowrap rounded-xl bg-white px-3 py-1 text-sm font-extrabold text-slate-900 shadow-xs ring-2 ring-sky-200 sm:text-lg ${
+                                  game.language === 'hindi'
+                                    ? 'font-sans tracking-wide'
+                                    : 'font-mono tracking-[0.14em] sm:tracking-[0.2em]'
+                                }`}
                                 aria-label="Word hint"
                               >
                                 {game.wordHint ?? ''}
@@ -914,6 +978,7 @@ export function GamePage() {
                 <ChatPanel
                   roomCode={roomCode}
                   currentPlayerId={currentPlayerId}
+                  isSpectator={isSpectator}
                   phase={game.phase}
                   isDrawer={isDrawer}
                   hasGuessedCorrectly={Boolean(

@@ -64,6 +64,14 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
           )
         }
 
+        if (identity.role === 'spectator') {
+          throw new AppError(
+            403,
+            'Spectators cannot draw on the canvas',
+            'SPECTATOR_NOT_ALLOWED',
+          )
+        }
+
         if (typeof payload !== 'object' || payload === null) {
           throw new AppError(
             400,
@@ -125,6 +133,14 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
           )
         }
 
+        if (identity.role === 'spectator') {
+          throw new AppError(
+            403,
+            'Spectators cannot clear the canvas',
+            'SPECTATOR_NOT_ALLOWED',
+          )
+        }
+
         if (typeof payload === 'object' && payload !== null) {
           const obj = payload as Record<string, unknown>
           const requestedCode = normalizeRoomCode(obj.roomCode ?? obj.code)
@@ -178,6 +194,14 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
             401,
             'You must join the room before undoing strokes',
             'UNAUTHENTICATED_SOCKET',
+          )
+        }
+
+        if (identity.role === 'spectator') {
+          throw new AppError(
+            403,
+            'Spectators cannot undo strokes',
+            'SPECTATOR_NOT_ALLOWED',
           )
         }
 
@@ -272,7 +296,7 @@ export function registerDrawingHandlers(io: Server, socket: Socket): void {
         const statePayload: DrawStatePayload = {
           roomCode: identity.roomCode,
           strokes,
-          canUndo: canUndoCanvas(identity.roomCode),
+          canUndo: identity.role === 'player' ? canUndoCanvas(identity.roomCode) : false,
         }
         io.to(socket.id).emit('draw:state', statePayload)
 

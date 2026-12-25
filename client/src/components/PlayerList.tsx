@@ -34,6 +34,7 @@ export function PlayerList({
               <PlayerAvatar
                 name={player.username}
                 seed={player.playerId}
+                avatar={player.avatar}
                 size="md"
               />
               <div className="min-w-0">

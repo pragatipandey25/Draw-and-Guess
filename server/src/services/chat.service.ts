@@ -76,6 +76,7 @@ export function addChatMessage(
   playerId: string,
   username: string,
   rawMessage: unknown,
+  isSpectator?: boolean,
 ): ChatMessage {
   const roomCode = rawRoomCode.toUpperCase()
   const message = sanitizeChatMessage(rawMessage)
@@ -87,6 +88,7 @@ export function addChatMessage(
     username,
     message,
     timestamp: new Date().toISOString(),
+    ...(isSpectator ? { isSpectator: true } : {}),
   }
 
   let history = roomChatHistories.get(roomCode)

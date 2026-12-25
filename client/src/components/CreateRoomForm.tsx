@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react'
-import { Globe, Lightbulb, Loader2, Lock, PlusCircle } from 'lucide-react'
+import { Globe, Lightbulb, Loader2, Lock, Play } from 'lucide-react'
 import {
+  DEFAULT_LANGUAGE,
   DEFAULT_ROOM_SETTINGS,
   ROOM_LIMITS,
   validateUsernameClient,
 } from '../constants/room.ts'
-import type { RoomSettings } from '../types/index.ts'
+import type { GameLanguage, RoomSettings } from '../types/index.ts'
 import { Alert } from './Alert.tsx'
 
 interface CreateRoomFormProps {
   username: string
+  language?: GameLanguage
   onSubmit: (settings: RoomSettings) => Promise<void>
   isSubmitting: boolean
   externalError?: string | null
@@ -20,6 +22,7 @@ const INPUT_CLASS =
 
 export function CreateRoomForm({
   username,
+  language = DEFAULT_LANGUAGE,
   onSubmit,
   isSubmitting,
   externalError,
@@ -68,15 +71,15 @@ export function CreateRoomForm({
       }
     }
 
-    await onSubmit(settings)
+    await onSubmit({ ...settings, language })
   }
 
   const errorMessage = localError || externalError
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-3">
       <div>
-        <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-500">
+        <span className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-500">
           Room Visibility
         </span>
         <div className="grid grid-cols-2 gap-2.5">
@@ -84,7 +87,7 @@ export function CreateRoomForm({
             type="button"
             onClick={() => setSettings((prev) => ({ ...prev, isPrivate: false }))}
             aria-pressed={!settings.isPrivate}
-            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-sm font-bold ${
+            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2 text-sm font-bold ${
               !settings.isPrivate
                 ? 'border-sky-400 bg-sky-100 text-sky-900 shadow-[0_3px_0_0_#38bdf8]'
                 : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
@@ -97,7 +100,7 @@ export function CreateRoomForm({
             type="button"
             onClick={() => setSettings((prev) => ({ ...prev, isPrivate: true }))}
             aria-pressed={settings.isPrivate}
-            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2.5 text-sm font-bold ${
+            className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2 text-sm font-bold ${
               settings.isPrivate
                 ? 'border-violet-400 bg-violet-100 text-violet-900 shadow-[0_3px_0_0_#a78bfa]'
                 : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
@@ -211,17 +214,26 @@ export function CreateRoomForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-sky-500 px-5 py-3 text-base font-bold text-white shadow-md shadow-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
+        className={`btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-[5px] px-5 py-3 text-lg font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-60 ${
+          settings.isPrivate
+            ? 'border-blue-800 bg-gradient-to-b from-blue-400 to-blue-600 shadow-blue-200'
+            : 'border-emerald-700 bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600 shadow-emerald-200'
+        }`}
       >
         {isSubmitting ? (
           <>
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             Creating Room...
           </>
+        ) : settings.isPrivate ? (
+          <>
+            <Lock className="h-5 w-5" aria-hidden="true" />
+            Create Private Room
+          </>
         ) : (
           <>
-            <PlusCircle className="h-5 w-5" aria-hidden="true" />
-            Create Room
+            <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+            Play — Create Room
           </>
         )}
       </button>

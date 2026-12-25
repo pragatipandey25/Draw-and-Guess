@@ -93,6 +93,7 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
           identity.playerId,
           identity.username,
           sanitizedMessage,
+          identity.role === 'spectator',
         )
 
         io.to(identity.roomCode).emit('chat:message', chatMessage)

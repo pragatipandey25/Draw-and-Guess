@@ -12,9 +12,18 @@ export interface HealthResponse {
 
 export type RoomStatus = 'waiting' | 'started' | 'finished'
 
+export type GameLanguage = 'english' | 'hindi' | 'spanish' | 'french' | 'german'
+
+export interface AvatarConfig {
+  color: number
+  eyes: number
+  mouth: number
+}
+
 export interface RoomPlayer {
   playerId: string
   username: string
+  avatar?: AvatarConfig
   isReady: boolean
   score: number
   joinedAt: string
@@ -27,6 +36,7 @@ export interface RoomSettings {
   drawTime: number
   wordCount: number
   progressiveHints?: boolean
+  language?: GameLanguage
 }
 
 export interface Room {
@@ -42,12 +52,14 @@ export interface Room {
 export interface CreateRoomPayload {
   username: string
   settings: RoomSettings
+  avatar?: AvatarConfig
 }
 
 export interface JoinRoomPayload {
   code: string
   username: string
   playerId?: string
+  avatar?: AvatarConfig
 }
 
 export interface RoomSessionResponse {
@@ -67,6 +79,9 @@ export interface UpdateReadyPayload {
 export interface StoredPlayerSession {
   playerId: string
   username: string
+  avatar?: AvatarConfig
+  isSpectator?: boolean
+  spectatorId?: string
 }
 
 export interface ApiErrorResponse {
@@ -88,6 +103,7 @@ export type RoundEndReason =
 export interface GamePlayerState {
   playerId: string
   username: string
+  avatar?: AvatarConfig
   score: number
   isHost: boolean
   connected: boolean
@@ -139,6 +155,8 @@ export interface GameState {
   drawTime: number
   wordCount: number
   progressiveHints?: boolean
+  language?: GameLanguage
+  spectatorCount?: number
   players: GamePlayerState[]
   lastRevealedWord: string | null
   lastRoundEndReason: RoundEndReason | null
@@ -281,6 +299,7 @@ export interface ChatMessage {
   username: string
   message: string
   timestamp: string
+  isSpectator?: boolean
 }
 
 export interface ChatHistoryPayload {

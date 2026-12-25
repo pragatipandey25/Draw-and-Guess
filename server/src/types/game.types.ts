@@ -1,3 +1,6 @@
+import type { SupportedLanguage } from '../data/wordBanks'
+import type { AvatarConfig } from '../models/room.model'
+
 export type GamePhase =
   | 'choosing_word'
   | 'drawing'
@@ -12,6 +15,7 @@ export type RoundEndReason =
 export interface GamePlayerState {
   playerId: string
   username: string
+  avatar?: AvatarConfig
   score: number
   isHost: boolean
   connected: boolean
@@ -63,6 +67,8 @@ export interface PublicGameState {
   drawTime: number
   wordCount: number
   progressiveHints: boolean
+  language: SupportedLanguage
+  spectatorCount: number
   players: GamePlayerState[]
   lastRevealedWord: string | null
   lastRoundEndReason: RoundEndReason | null
