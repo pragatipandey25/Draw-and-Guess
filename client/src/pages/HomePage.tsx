@@ -255,18 +255,18 @@ export function HomePage() {
 
   const statusPill = (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold shadow-sm ring-2 ring-white/40 backdrop-blur-xs ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-xs ring-1 ring-white/35 backdrop-blur-xs ${
         serverStatus === 'online'
-          ? 'bg-emerald-500/90 text-white'
+          ? 'bg-emerald-500/85 text-white'
           : serverStatus === 'offline'
-            ? 'bg-rose-500/90 text-white'
-            : 'bg-amber-400/90 text-amber-950'
+            ? 'bg-rose-500/85 text-white'
+            : 'bg-amber-400/85 text-amber-950'
       }`}
     >
       {serverStatus === 'offline' ? (
-        <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+        <WifiOff className="h-2.5 w-2.5" aria-hidden="true" />
       ) : (
-        <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+        <Wifi className="h-2.5 w-2.5" aria-hidden="true" />
       )}
       {serverStatus === 'online'
         ? 'Live server connected'
@@ -281,17 +281,17 @@ export function HomePage() {
       <HomeDoodleWallpaper />
 
       <div className="relative z-10 flex min-h-screen flex-col">
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-8 pt-6 sm:px-6 sm:pt-8">
-          {/* Hero branding */}
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-6 pt-3 sm:px-6 sm:pt-3.5">
+          {/* Hero branding — compact skribbl.io-style */}
           <section className="flex flex-col items-center text-center">
-            <div className="flex items-center justify-center gap-2 sm:gap-3">
+            <div className="flex items-center justify-center gap-2 sm:gap-2.5">
               <h1
                 aria-label="Draw & Guess"
-                className="hero-wordmark-shadow font-display flex flex-wrap items-center justify-center text-4xl font-bold tracking-tight sm:text-5xl lg:text-[3.6rem]"
+                className="hero-wordmark-shadow font-display flex flex-wrap items-center justify-center text-4xl font-bold leading-none tracking-tight sm:text-5xl lg:text-[3.3rem]"
               >
                 {LOGO_LETTERS.map((item, idx) =>
                   item.ch === ' ' ? (
-                    <span key={idx} className="inline-block w-2.5 sm:w-4" />
+                    <span key={idx} className="inline-block w-2 sm:w-3" />
                   ) : (
                     <span
                       key={idx}
@@ -311,26 +311,17 @@ export function HomePage() {
               <span
                 aria-hidden="true"
                 style={{ '--float-rot': '12deg' } as React.CSSProperties}
-                className="float-soft hidden h-12 w-12 items-center justify-center rounded-2xl border-3 border-slate-900 bg-amber-300 text-slate-900 shadow-[0_5px_0_0_rgba(15,23,42,0.28)] sm:flex"
+                className="float-soft hidden h-10 w-10 items-center justify-center rounded-xl border-3 border-slate-900 bg-amber-300 text-slate-900 shadow-[0_3px_0_0_rgba(15,23,42,0.28)] sm:flex"
               >
-                <Brush className="h-6 w-6" />
+                <Brush className="h-5 w-5" />
               </span>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1 font-display text-sm font-bold text-white ring-1 ring-white/35 backdrop-blur-xs sm:text-base">
-                <Sparkles className="h-4 w-4 text-amber-200" aria-hidden="true" />
-                Draw it. Guess it. Win it!
-              </p>
+            <div className="mt-1 flex items-center justify-center">
               {statusPill}
             </div>
 
-            <p className="mt-1.5 max-w-2xl text-sm font-semibold text-sky-50">
-              Sketch fast, type wild guesses, and race your friends in a live
-              multiplayer drawing room.
-            </p>
-
-            <div className="mt-3">
+            <div className="mt-1.5">
               <CartoonAvatarRow />
             </div>
           </section>
@@ -338,9 +329,9 @@ export function HomePage() {
           {/* Main unified setup card — strict order: Nickname -> Avatar -> Language -> Settings -> Hints -> Create -> Join -> Spectator */}
           <section
             aria-label="Player setup and room dashboard"
-            className="home-glass-card mx-auto mt-4 w-full max-w-[600px] overflow-hidden"
+            className="home-glass-card mx-auto mt-2 w-full max-w-[600px] overflow-hidden"
           >
-            <div className="space-y-4 p-5 sm:p-6">
+            <div className="space-y-3 p-4 sm:p-5">
               {/* 1. Nickname */}
               <div className="space-y-1.5">
                 <label className="block">

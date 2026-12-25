@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Alert } from '../components/Alert.tsx'
 import { BrandLogo } from '../components/BrandLogo.tsx'
+import { HomeDoodleWallpaper } from '../components/HomeDoodleWallpaper.tsx'
 import { JoinRoomForm } from '../components/JoinRoomForm.tsx'
 import { PlayerList } from '../components/PlayerList.tsx'
 import { RoomSettingsSummary } from '../components/RoomSettingsSummary.tsx'
@@ -316,21 +317,23 @@ export function LobbyPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-6 text-slate-800 sm:px-6 sm:py-10">
-      <div className="mx-auto w-full max-w-5xl space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="btn-3d party-pill inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold text-slate-700 hover:text-slate-900"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Home
-            </Link>
-            <div className="hidden sm:block">
-              <BrandLogo size="sm" />
+    <div className="home-hero-bg relative min-h-screen overflow-x-clip text-slate-800">
+      <HomeDoodleWallpaper />
+      <main className="relative z-10 min-h-screen px-4 py-5 sm:px-6 sm:py-8">
+        <div className="mx-auto w-full max-w-5xl space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Link
+                to="/"
+                className="btn-3d party-pill inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold text-slate-700 hover:text-slate-900"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Home
+              </Link>
+              <div className="hidden rounded-2xl bg-white/95 px-3 py-1.5 shadow-[0_3px_0_0_rgba(30,64,175,0.18)] ring-2 ring-white sm:block">
+                <BrandLogo size="sm" />
+              </div>
             </div>
-          </div>
 
           <button
             type="button"
@@ -386,8 +389,8 @@ export function LobbyPage() {
                         aria-label="Copy room code"
                         className={`btn-3d inline-flex items-center gap-1.5 rounded-2xl border-b-4 px-4 py-2.5 text-sm font-bold text-white shadow-sm ${
                           copied
-                            ? 'border-emerald-700 bg-emerald-500'
-                            : 'border-violet-700 bg-violet-500'
+                            ? 'border-emerald-700 bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600'
+                            : 'border-violet-800 bg-gradient-to-b from-violet-400 to-violet-600'
                         }`}
                       >
                         {copied ? (
@@ -508,9 +511,9 @@ export function LobbyPage() {
                       type="button"
                       onClick={() => void handleToggleReady()}
                       disabled={isTogglingReady || room.status !== 'waiting'}
-                      className={`btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60 ${
+                      className={`btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-[4px] px-4 py-3 text-sm font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 ${
                         currentPlayer.isReady
-                          ? 'border-emerald-700 bg-emerald-500 text-white'
+                          ? 'border-emerald-700 bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600 text-white'
                           : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
@@ -535,7 +538,7 @@ export function LobbyPage() {
                           type="button"
                           onClick={() => void handleStartGame()}
                           disabled={!canStartGame || isStarting}
-                          className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-gradient-to-r from-sky-500 to-violet-500 px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-[4px] border-blue-800 bg-gradient-to-b from-sky-400 to-blue-600 px-5 py-3.5 text-base font-bold text-white shadow-lg shadow-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {isStarting ? (
                             <>
@@ -608,7 +611,8 @@ export function LobbyPage() {
             </div>
           </>
         )}
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   )
 }

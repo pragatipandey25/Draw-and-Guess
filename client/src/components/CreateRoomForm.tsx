@@ -20,6 +20,38 @@ interface CreateRoomFormProps {
 const INPUT_CLASS =
   'w-full rounded-2xl border-2 border-slate-200 bg-sky-50/50 px-3.5 py-2.5 text-sm font-bold text-slate-800 outline-none transition focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100'
 
+type NumericSettingKey = 'maxPlayers' | 'rounds' | 'drawTime' | 'wordCount'
+
+type NumericInputsState = Record<NumericSettingKey, string>
+
+const NUMERIC_SETTING_FIELDS: ReadonlyArray<{
+  key: NumericSettingKey
+  label: string
+}> = [
+  { key: 'maxPlayers', label: 'Max players' },
+  { key: 'rounds', label: 'Rounds' },
+  { key: 'drawTime', label: 'Draw time' },
+  { key: 'wordCount', label: 'Word count' },
+]
+
+function sanitizeNumericInput(rawValue: string): string {
+  // Keep empty strings empty so clearing an input never turns into "0".
+  if (rawValue === '') {
+    return ''
+  }
+  // Remove redundant leading zeros on multi-digit integers (e.g. "05" -> "5", "060" -> "60").
+  return rawValue.replace(/^0+(?=\d)/, '')
+}
+
+function parseStrictWholeNumber(rawValue: string): number | null {
+  const trimmed = rawValue.trim()
+  if (trimmed === '' || !/^-?\d+$/.test(trimmed)) {
+    return null
+  }
+  const parsed = Number.parseInt(trimmed, 10)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
 export function CreateRoomForm({
   username,
   language = DEFAULT_LANGUAGE,
@@ -27,17 +59,25 @@ export function CreateRoomForm({
   isSubmitting,
   externalError,
 }: CreateRoomFormProps) {
-  const [settings, setSettings] = useState<RoomSettings>(DEFAULT_ROOM_SETTINGS)
+  const [isPrivate, setIsPrivate] = useState<boolean>(
+    DEFAULT_ROOM_SETTINGS.isPrivate,
+  )
+  const [progressiveHints, setProgressiveHints] = useState<boolean>(
+    Boolean(DEFAULT_ROOM_SETTINGS.progressiveHints),
+  )
+  const [numericInputs, setNumericInputs] = useState<NumericInputsState>(() => ({
+    maxPlayers: String(DEFAULT_ROOM_SETTINGS.maxPlayers),
+    rounds: String(DEFAULT_ROOM_SETTINGS.rounds),
+    drawTime: String(DEFAULT_ROOM_SETTINGS.drawTime),
+    wordCount: String(DEFAULT_ROOM_SETTINGS.wordCount),
+  }))
   const [localError, setLocalError] = useState<string | null>(null)
 
-  const handleNumberChange = (
-    field: 'maxPlayers' | 'rounds' | 'drawTime' | 'wordCount',
-    rawValue: string,
-  ) => {
-    const parsed = Number(rawValue)
-    setSettings((prev) => ({
+  const handleNumberChange = (field: NumericSettingKey, rawValue: string) => {
+    const nextValue = sanitizeNumericInput(rawValue)
+    setNumericInputs((prev) => ({
       ...prev,
-      [field]: Number.isNaN(parsed) ? 0 : parsed,
+      [field]: nextValue,
     }))
     setLocalError(null)
   }
@@ -52,32 +92,41 @@ export function CreateRoomForm({
       return
     }
 
-    const checks: Array<{
-      key: 'maxPlayers' | 'rounds' | 'drawTime' | 'wordCount'
-      label: string
-    }> = [
-      { key: 'maxPlayers', label: 'Max players' },
-      { key: 'rounds', label: 'Rounds' },
-      { key: 'drawTime', label: 'Draw time' },
-      { key: 'wordCount', label: 'Word count' },
-    ]
+    const parsedSettings = {} as Record<NumericSettingKey, number>
 
-    for (const { key, label } of checks) {
-      const value = settings[key]
+    for (const { key, label } of NUMERIC_SETTING_FIELDS) {
+      const rawValue = numericInputs[key]
       const { min, max } = ROOM_LIMITS[key]
-      if (!Number.isInteger(value) || value < min || value > max) {
+
+      if (rawValue.trim() === '') {
+        setLocalError(`${label} is required and must be a whole number between ${min} and ${max}.`)
+        return
+      }
+
+      const value = parseStrictWholeNumber(rawValue)
+      if (value === null || !Number.isInteger(value) || value < min || value > max) {
         setLocalError(`${label} must be a whole number between ${min} and ${max}.`)
         return
       }
+
+      parsedSettings[key] = value
     }
 
-    await onSubmit({ ...settings, language })
+    await onSubmit({
+      isPrivate,
+      maxPlayers: parsedSettings.maxPlayers,
+      rounds: parsedSettings.rounds,
+      drawTime: parsedSettings.drawTime,
+      wordCount: parsedSettings.wordCount,
+      progressiveHints,
+      language,
+    })
   }
 
   const errorMessage = localError || externalError
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form onSubmit={handleSubmit} noValidate className="space-y-3">
       <div>
         <span className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-500">
           Room Visibility
@@ -85,10 +134,10 @@ export function CreateRoomForm({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => setSettings((prev) => ({ ...prev, isPrivate: false }))}
-            aria-pressed={!settings.isPrivate}
+            onClick={() => setIsPrivate(false)}
+            aria-pressed={!isPrivate}
             className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2 text-sm font-bold ${
-              !settings.isPrivate
+              !isPrivate
                 ? 'border-sky-400 bg-sky-100 text-sky-900 shadow-[0_3px_0_0_#38bdf8]'
                 : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
             }`}
@@ -98,10 +147,10 @@ export function CreateRoomForm({
           </button>
           <button
             type="button"
-            onClick={() => setSettings((prev) => ({ ...prev, isPrivate: true }))}
-            aria-pressed={settings.isPrivate}
+            onClick={() => setIsPrivate(true)}
+            aria-pressed={isPrivate}
             className={`btn-3d flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2 text-sm font-bold ${
-              settings.isPrivate
+              isPrivate
                 ? 'border-violet-400 bg-violet-100 text-violet-900 shadow-[0_3px_0_0_#a78bfa]'
                 : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 hover:text-slate-700'
             }`}
@@ -119,9 +168,12 @@ export function CreateRoomForm({
           </span>
           <input
             type="number"
+            name="maxPlayers"
+            inputMode="numeric"
+            step={1}
             min={ROOM_LIMITS.maxPlayers.min}
             max={ROOM_LIMITS.maxPlayers.max}
-            value={settings.maxPlayers}
+            value={numericInputs.maxPlayers}
             onChange={(e) => handleNumberChange('maxPlayers', e.target.value)}
             className={INPUT_CLASS}
           />
@@ -133,9 +185,12 @@ export function CreateRoomForm({
           </span>
           <input
             type="number"
+            name="rounds"
+            inputMode="numeric"
+            step={1}
             min={ROOM_LIMITS.rounds.min}
             max={ROOM_LIMITS.rounds.max}
-            value={settings.rounds}
+            value={numericInputs.rounds}
             onChange={(e) => handleNumberChange('rounds', e.target.value)}
             className={INPUT_CLASS}
           />
@@ -147,9 +202,12 @@ export function CreateRoomForm({
           </span>
           <input
             type="number"
+            name="drawTime"
+            inputMode="numeric"
+            step={1}
             min={ROOM_LIMITS.drawTime.min}
             max={ROOM_LIMITS.drawTime.max}
-            value={settings.drawTime}
+            value={numericInputs.drawTime}
             onChange={(e) => handleNumberChange('drawTime', e.target.value)}
             className={INPUT_CLASS}
           />
@@ -161,9 +219,12 @@ export function CreateRoomForm({
           </span>
           <input
             type="number"
+            name="wordCount"
+            inputMode="numeric"
+            step={1}
             min={ROOM_LIMITS.wordCount.min}
             max={ROOM_LIMITS.wordCount.max}
-            value={settings.wordCount}
+            value={numericInputs.wordCount}
             onChange={(e) => handleNumberChange('wordCount', e.target.value)}
             className={INPUT_CLASS}
           />
@@ -187,23 +248,18 @@ export function CreateRoomForm({
         <button
           type="button"
           role="switch"
-          aria-checked={Boolean(settings.progressiveHints)}
+          aria-checked={progressiveHints}
           aria-label="Toggle progressive hints"
-          onClick={() =>
-            setSettings((prev) => ({
-              ...prev,
-              progressiveHints: !prev.progressiveHints,
-            }))
-          }
+          onClick={() => setProgressiveHints((prev) => !prev)}
           className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors focus:outline-none focus:ring-4 focus:ring-amber-200 ${
-            settings.progressiveHints
+            progressiveHints
               ? 'border-amber-500 bg-amber-400'
               : 'border-slate-300 bg-slate-200'
           }`}
         >
           <span
             className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-              settings.progressiveHints ? 'translate-x-5' : 'translate-x-0.5'
+              progressiveHints ? 'translate-x-5' : 'translate-x-0.5'
             }`}
           />
         </button>
@@ -215,7 +271,7 @@ export function CreateRoomForm({
         type="submit"
         disabled={isSubmitting}
         className={`btn-3d flex w-full items-center justify-center gap-2 rounded-2xl border-b-[5px] px-5 py-3 text-lg font-bold text-white shadow-lg disabled:cursor-not-allowed disabled:opacity-60 ${
-          settings.isPrivate
+          isPrivate
             ? 'border-blue-800 bg-gradient-to-b from-blue-400 to-blue-600 shadow-blue-200'
             : 'border-emerald-700 bg-gradient-to-b from-lime-400 via-emerald-500 to-green-600 shadow-emerald-200'
         }`}
@@ -225,7 +281,7 @@ export function CreateRoomForm({
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             Creating Room...
           </>
-        ) : settings.isPrivate ? (
+        ) : isPrivate ? (
           <>
             <Lock className="h-5 w-5" aria-hidden="true" />
             Create Private Room

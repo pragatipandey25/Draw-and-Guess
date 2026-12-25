@@ -18,6 +18,7 @@ import { ChatPanel } from '../components/ChatPanel.tsx'
 import { ConfettiBurst } from '../components/ConfettiBurst.tsx'
 import { DrawingCanvas } from '../components/DrawingCanvas.tsx'
 import { GameScoreboard } from '../components/GameScoreboard.tsx'
+import { HomeDoodleWallpaper } from '../components/HomeDoodleWallpaper.tsx'
 import { WordChoicePanel } from '../components/WordChoicePanel.tsx'
 import { getLanguageLabel, normalizeRoomCodeInput } from '../constants/room.ts'
 import { getGameState, getRoomByCode } from '../services/room.service.ts'
@@ -525,8 +526,10 @@ export function GamePage() {
       : 0
 
   return (
-    <main className="min-h-screen px-3 py-3 text-slate-800 sm:px-5 sm:py-4 lg:px-6">
-      <div className="mx-auto w-full max-w-[1440px] space-y-3.5">
+    <div className="home-hero-bg relative min-h-screen overflow-x-clip text-slate-800">
+      <HomeDoodleWallpaper />
+      <main className="relative z-10 min-h-screen px-3 py-3 sm:px-5 sm:py-4 lg:px-6">
+        <div className="mx-auto w-full max-w-[1440px] space-y-3.5">
         <header className="party-card flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:gap-3 sm:px-5">
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
@@ -640,14 +643,14 @@ export function GamePage() {
             {actionError && <Alert variant="error" message={actionError} />}
 
             {!isGameEnded && (
-              <div className="h-3 overflow-hidden rounded-full border-2 border-white bg-slate-200/80 shadow-inner">
+              <div className="h-3 overflow-hidden rounded-full border-2 border-white/80 bg-white/30 shadow-inner backdrop-blur-xs">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
                     game.phase === 'choosing_word'
-                      ? 'bg-gradient-to-r from-amber-400 to-yellow-400'
+                      ? 'bg-gradient-to-r from-amber-300 to-yellow-400'
                       : game.timeRemaining <= 5
-                        ? 'bg-gradient-to-r from-rose-500 to-orange-500'
-                        : 'bg-gradient-to-r from-sky-400 via-violet-500 to-rose-400'
+                        ? 'bg-gradient-to-r from-rose-500 to-orange-400'
+                        : 'bg-gradient-to-r from-lime-400 via-amber-300 to-rose-400'
                   }`}
                   style={{ width: `${timerPercent}%` }}
                 />
@@ -994,7 +997,8 @@ export function GamePage() {
             </div>
           </>
         )}
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   )
 }

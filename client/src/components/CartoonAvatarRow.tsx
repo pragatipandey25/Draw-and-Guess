@@ -112,7 +112,7 @@ export function CartoonAvatarRow() {
   return (
     <div
       aria-hidden="true"
-      className="flex flex-wrap items-center justify-center gap-2 sm:gap-3"
+      className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5"
     >
       {AVATAR_SPECS.map((avatar) => (
         <div
@@ -122,7 +122,7 @@ export function CartoonAvatarRow() {
         >
           <svg
             viewBox="0 0 54 54"
-            className="h-10 w-10 drop-shadow-[0_4px_0_rgba(15,23,42,0.2)] sm:h-12 sm:w-12"
+            className="h-8 w-8 drop-shadow-[0_3px_0_rgba(15,23,42,0.2)] sm:h-10 sm:w-10"
             xmlns="http://www.w3.org/2000/svg"
           >
             <circle
